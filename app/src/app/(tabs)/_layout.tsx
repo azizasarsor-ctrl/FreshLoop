@@ -29,6 +29,10 @@ export default function TabsLayout() {
         options={{ title: t.tabInventory, tabBarIcon: ({ color, size }) => <Ionicons name="file-tray-full" size={size} color={color as string} /> }}
       />
       <Tabs.Screen
+        name="agent"
+        options={{ title: t.tabAgent, tabBarIcon: ({ color, size }) => <Ionicons name="mic-circle" size={size + 2} color={color as string} /> }}
+      />
+      <Tabs.Screen
         name="settings"
         options={{ title: t.tabSettings, tabBarIcon: ({ color, size }) => <Ionicons name="settings-sharp" size={size} color={color as string} /> }}
       />
