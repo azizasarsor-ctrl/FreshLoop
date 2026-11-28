@@ -81,4 +81,7 @@ describe('parseReceipt', () => {
     expect(parsed[2]).toMatchObject({ quantity: 1.25, unit: 'kg', price: 12.38 });
   });
   it('reads prices', () => expect(parsed[0].price).toBe(6.9));
+  it('skips the store header before the first priced line', () =>
+    expect(parseReceipt('שופרסל דיל\nרחוב ביאליק 12 רמת גן\nחלב 6.90\nקוטג\' 5%').map((p) => [p.name, p.confidence]))
+      .toEqual([['חלב', 'high'], ["קוטג' 5%", 'low']]));
 });

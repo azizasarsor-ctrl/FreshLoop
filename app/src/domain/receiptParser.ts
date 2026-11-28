@@ -22,6 +22,8 @@ const SKIP = [
 ];
 
 const PRICE_RE = /-?\d{1,4}[.,]\d{2}(?!\d)/g;
+/** Same pattern without the global flag, safe for .test() (no lastIndex state). */
+const HAS_PRICE = /-?\d{1,4}[.,]\d{2}(?!\d)/;
 const QTY_TIMES_RE = /(\d+(?:[.,]\d+)?)\s*(?:יח['׳]?|ק"?ג|ק״ג|kg)?\s*[xX×*]\s*(\d{1,4}[.,]\d{2})/;
 const WEIGHT_RE = /(\d+[.,]\d{3})\s*(?:ק"?ג|ק״ג|kg)/i;
 
@@ -51,8 +53,10 @@ function isQtyOnly(line: string): boolean {
 export function parseReceipt(text: string): ParsedLine[] {
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const out: ParsedLine[] = [];
+  // Lines before the first priced line are the receipt header (store name, branch, address).
+  const firstPriced = lines.findIndex((l) => !isSkipped(l) && HAS_PRICE.test(l));
 
-  for (const raw of lines) {
+  for (const raw of lines.slice(Math.max(firstPriced, 0))) {
     if (isSkipped(raw)) continue;
     const prices = raw.match(PRICE_RE) ?? [];
     const lastPrice = prices.length ? num(prices[prices.length - 1]) : undefined;
