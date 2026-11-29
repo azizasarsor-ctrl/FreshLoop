@@ -6,7 +6,8 @@ import { View } from 'react-native';
 import { useStore } from '@/data/store';
 import { computeStatus } from '@/domain/status';
 import { t } from '@/i18n';
-import { Button, Card, Chip, EmptyState, Notice, Row, Screen, StatusPill, Stepper, T, Tag, s } from '@/ui/components';
+import { Button, Card, Chip, EmptyState, Notice, Row, Screen, StatusPill, Stepper, T, Tag } from '@/ui/components';
+import { decorative } from '@/ui/a11y';
 import { DateField } from '@/ui/DateField';
 import { displayDate, formatQty, relativeDays } from '@/ui/format';
 import { space, useColors } from '@/ui/theme';
@@ -32,9 +33,9 @@ export default function ItemDetail() {
 
       <View style={{ gap: space.sm }}>
         <StatusPill status={status} />
-        <T v="display">{item.name}</T>
+        <T v="display" header>{item.name}</T>
         <Row gap={space.sm}>
-          <Ionicons name="calendar-outline" size={16} color={c.textMuted} />
+          <Ionicons {...decorative} name="calendar-outline" size={16} color={c.textMuted} />
           <T color="textMuted">
             {item.expiryDate ? `${displayDate(item.expiryDate)} · ${relativeDays(item.expiryDate)}` : t.noDate}
           </T>
@@ -70,9 +71,9 @@ export default function ItemDetail() {
         {discarding ? (
           <>
             <T v="label" color="textMuted">{t.reasonTitle}</T>
-            <Row style={s.wrap}>
+            <View accessibilityRole="radiogroup" accessibilityLabel={t.reasonTitle} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
               {REASONS.map((r) => <Chip key={r} label={t[r]} selected={reason === r} onPress={() => setReason(reason === r ? undefined : r)} />)}
-            </Row>
+            </View>
             <Row>
               <Button style={{ flex: 1 }} kind="danger" icon="trash" label={t.confirm} onPress={() => finish('discarded', reason ? t[reason] : undefined)} />
               <Button style={{ flex: 1 }} kind="ghost" label={t.cancel} onPress={() => { setDiscarding(false); setReason(undefined); }} />

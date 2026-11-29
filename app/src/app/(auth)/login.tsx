@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { t } from '@/i18n';
+import { decorative } from '@/ui/a11y';
 import { Button, Card, Field, Screen, Segmented, T } from '@/ui/components';
 import { radius, space, useColors } from '@/ui/theme';
 
@@ -34,9 +35,9 @@ export default function Login() {
       <Screen edges={['top', 'bottom']} contentStyle={{ flexGrow: 1, justifyContent: 'center', maxWidth: 480, width: '100%', alignSelf: 'center' }}>
         <View style={{ alignItems: 'center', gap: space.md, marginBottom: space.lg }}>
           <View style={{ width: 84, height: 84, borderRadius: radius.lg + 8, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="leaf" size={44} color={c.onPrimary} />
+            <Ionicons {...decorative} name="leaf" size={44} color={c.onPrimary} />
           </View>
-          <T v="display" style={{ letterSpacing: 1 }}>{t.appName}</T>
+          <T v="display" header style={{ letterSpacing: 1 }}>{t.appName}</T>
           <T color="textMuted" style={{ textAlign: 'center' }}>{t.tagline}</T>
         </View>
 

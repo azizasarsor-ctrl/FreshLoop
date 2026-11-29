@@ -148,6 +148,23 @@ export const he = {
   clearChat: 'שיחה חדשה',
   askAgent: 'שאלו את העוזר',
   askAgentHint: 'מה להכין ממה שיש בבית?',
+  // accessibility
+  a11yDecrease: 'הפחתה',
+  a11yIncrease: 'הוספה',
+  a11yQuantity: (v: string) => `כמות: ${v}`,
+  a11yOpenItem: 'פותח את פרטי המוצר',
+  a11yItem: (name: string, qty: string, when: string, status: string) => `${name}, ${qty}, ${when}${status ? `, ${status}` : ''}`,
+  a11yStat: (n: number, label: string) => `${n} ${label}`,
+  a11yReceiptPhoto: 'תמונת הקבלה שצילמתם',
+  a11yThinking: 'העוזר חושב',
+  a11yAgentSays: (text: string) => `העוזר: ${text}`,
+  a11yAdded: (n: number) => `${n} מוצרים נוספו למלאי`,
+  a11yRecipe: (title: string, minutes: number, have: string, missing: string) =>
+    `מתכון: ${title}, ${minutes} דקות. יש בבית: ${have || 'אין'}. ${missing ? `חסר: ${missing}.` : 'לא חסר כלום.'}`,
+  a11yError: (msg: string) => `שגיאה: ${msg}`,
+  accessibility: 'נגישות',
+  accessibilityHint: 'הצהרת הנגישות והתאמות באפליקציה',
+  a11yStatementTitle: 'הצהרת נגישות',
 };
 
 export type Strings = typeof he;

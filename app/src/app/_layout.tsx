@@ -39,6 +39,7 @@ export default function RootLayout() {
             <Stack.Screen name="review" options={{ title: t.reviewTitle }} />
             <Stack.Screen name="add" options={{ title: t.addTitle, presentation: 'modal' }} />
             <Stack.Screen name="item/[id]" options={{ title: '' }} />
+            <Stack.Screen name="accessibility" options={{ title: t.a11yStatementTitle }} />
           </Stack>
         </ThemeProvider>
       </StoreProvider>

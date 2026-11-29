@@ -3,13 +3,14 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { parseReceipt } from '@/domain/receiptParser';
 import { t } from '@/i18n';
 import { isOcrConfigured, recognizeReceipt } from '@/services/ocr';
 import { Button, Card, Notice, Row, Screen, T } from '@/ui/components';
+import { decorative } from '@/ui/a11y';
 import { Steps } from '@/ui/Steps';
 import { font, radius, space, useColors } from '@/ui/theme';
 
@@ -53,7 +54,7 @@ export default function Scan() {
 
       {photo ? (
         <Card style={{ padding: space.sm }}>
-          <Image source={{ uri: photo.uri }} style={{ width: '100%', height: 260, borderRadius: radius.md }} contentFit="contain" />
+          <Image accessible accessibilityLabel={t.a11yReceiptPhoto} source={{ uri: photo.uri }} style={{ width: '100%', height: 260, borderRadius: radius.md }} contentFit="contain" />
           <Row>
             <Button kind="ghost" icon="camera-reverse-outline" label={t.takePhoto} onPress={() => pick(true)} style={{ flex: 1 }} />
           </Row>
@@ -61,7 +62,7 @@ export default function Scan() {
       ) : (
         <Card style={{ alignItems: 'center', paddingVertical: space.xl, borderStyle: 'dashed', borderWidth: 2 }}>
           <View style={{ width: 88, height: 88, borderRadius: 44, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="receipt-outline" size={44} color={c.primary} />
+            <Ionicons {...decorative} name="receipt-outline" size={44} color={c.primary} />
           </View>
           <T color="textMuted" style={{ textAlign: 'center' }}>{t.scanTips}</T>
           <View style={{ alignSelf: 'stretch', gap: space.sm }}>
@@ -76,14 +77,16 @@ export default function Scan() {
       <View style={{ gap: space.xs }}>
         <T v="label" color="textMuted">{t.pasteLabel}</T>
         <TextInput
+          accessibilityLabel={t.pasteLabel}
+          accessibilityHint={error}
           multiline value={text} onChangeText={(v) => { setText(v); setError(undefined); }}
           placeholder={t.pastePlaceholder} placeholderTextColor={c.textFaint}
           style={[font.body, {
             minHeight: 160, textAlignVertical: 'top', padding: space.md, borderRadius: radius.md,
-            borderWidth: 1, borderColor: error ? c.danger : c.border, backgroundColor: c.surface, color: c.text,
+            borderWidth: 1, borderColor: error ? c.danger : c.inputBorder, backgroundColor: c.surface, color: c.text,
           }]}
         />
-        {error ? <T v="caption" color="danger">{error}</T> : null}
+        {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[font.caption, { color: c.danger }]}>{error}</Text> : null}
       </View>
     </Screen>
   );

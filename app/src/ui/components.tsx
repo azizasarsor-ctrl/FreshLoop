@@ -1,13 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps, ReactNode } from 'react';
 import {
-  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
 import type { ItemStatus } from '@/domain/types';
 import { t } from '@/i18n';
+import { decorative } from './a11y';
 import { font, radius, space, TOUCH, useColors, type Palette } from './theme';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -22,6 +23,8 @@ export function Screen({
   const c = useColors();
   const body = scroll ? (
     <ScrollView
+      // Keyboard users on the web can focus and scroll the page even when it has no buttons (WCAG 2.1.1).
+      tabIndex={Platform.OS === 'web' ? 0 : undefined}
       contentContainerStyle={[{ padding: space.lg, paddingBottom: space.xxl, gap: space.lg }, contentStyle]}
       keyboardShouldPersistTaps="handled">
       {children}
@@ -49,7 +52,7 @@ export function Card({ children, style, onPress }: { children: ReactNode; style?
   };
   if (!onPress) return <View style={[base, style]}>{children}</View>;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [base, pressed && { opacity: 0.85 }, style]}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [base, pressed && { opacity: 0.85 }, style]}>
       {children}
     </Pressable>
   );
@@ -63,11 +66,15 @@ export function Row({ children, gap = space.sm, style }: { children: ReactNode; 
 
 type Variant = keyof typeof font;
 export function T({
-  children, v = 'body', color, style, numberOfLines,
-}: { children: ReactNode; v?: Variant; color?: keyof Palette; style?: StyleProp<TextStyle>; numberOfLines?: number }) {
+  children, v = 'body', color, style, numberOfLines, header,
+}: { children: ReactNode; v?: Variant; color?: keyof Palette; style?: StyleProp<TextStyle>; numberOfLines?: number; header?: boolean }) {
   const c = useColors();
   return (
-    <Text numberOfLines={numberOfLines} style={[font[v], { color: c[color ?? 'text'] }, style]}>
+    <Text
+      numberOfLines={numberOfLines}
+      // Screen titles are headers so screen reader users can jump between sections (WCAG 1.3.1 / 2.4.6).
+      accessibilityRole={header ? 'header' : undefined}
+      style={[font[v], { color: c[color ?? 'text'] }, style]}>
       {children}
     </Text>
   );
@@ -77,9 +84,9 @@ export function SectionHeader({ title, action, onAction }: { title: string; acti
   const c = useColors();
   return (
     <Row style={{ justifyContent: 'space-between' }}>
-      <T v="title">{title}</T>
+      <T v="title" header>{title}</T>
       {action ? (
-        <Pressable onPress={onAction} hitSlop={12}>
+        <Pressable accessibilityRole="link" onPress={onAction} hitSlop={12} style={{ minHeight: TOUCH, justifyContent: 'center' }}>
           <Text style={[font.label, { color: c.primary }]}>{action}</Text>
         </Pressable>
       ) : null}
@@ -102,6 +109,8 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       onPress={onPress}
       disabled={disabled || loading}
       style={({ pressed }) => [
@@ -113,7 +122,7 @@ export function Button({
         },
         style,
       ]}>
-      {loading ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={20} color={fg} /> : null}
+      {loading ? <ActivityIndicator color={fg} /> : icon ? <Ionicons {...decorative} name={icon} size={20} color={fg} /> : null}
       <Text style={[size === 'lg' ? font.heading : font.label, { color: fg }]}>{label}</Text>
     </Pressable>
   );
@@ -134,13 +143,14 @@ export function Chip({ label, selected, onPress, icon }: { label: string; select
   const c = useColors();
   return (
     <Pressable
-      accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
+      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!selected, disabled: !onPress }} onPress={onPress}
+      hitSlop={{ top: 4, bottom: 4 }}
       style={({ pressed }) => ({
         minHeight: 36, paddingHorizontal: space.md, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', gap: space.xs,
         backgroundColor: selected ? c.primary : c.surface, borderWidth: 1, borderColor: selected ? c.primary : c.border,
         opacity: pressed ? 0.8 : 1,
       })}>
-      {icon ? <Ionicons name={icon} size={16} color={selected ? c.onPrimary : c.textMuted} /> : null}
+      {icon ? <Ionicons {...decorative} name={icon} size={16} color={selected ? c.onPrimary : c.textMuted} /> : null}
       <Text style={[font.label, { color: selected ? c.onPrimary : c.text }]}>{label}</Text>
     </Pressable>
   );
@@ -153,17 +163,23 @@ export function Field({ label, error, hint, style, ...props }: TextInputProps & 
       <T v="label" color="textMuted">{label}</T>
       <TextInput
         placeholderTextColor={c.textFaint}
+        // The visible label is also the accessible name; the error/hint is read as the hint (WCAG 1.3.1, 3.3.1).
+        accessibilityLabel={label}
+        accessibilityHint={error ?? hint}
+        aria-invalid={!!error}
         {...props}
         style={[
           font.body,
           {
-            minHeight: TOUCH, borderWidth: 1, borderColor: error ? c.danger : c.border, borderRadius: radius.sm,
+            minHeight: TOUCH, borderWidth: 1, borderColor: error ? c.danger : c.inputBorder, borderRadius: radius.sm,
             paddingHorizontal: space.md, paddingVertical: space.sm, backgroundColor: c.surface, color: c.text,
           },
           style,
         ]}
       />
-      {error ? <T v="caption" color="danger">{error}</T> : hint ? <T v="caption" color="textFaint">{hint}</T> : null}
+      {error ? (
+        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={[font.caption, { color: c.danger }]}>{error}</Text>
+      ) : hint ? <T v="caption" color="textFaint">{hint}</T> : null}
     </View>
   );
 }
@@ -171,18 +187,29 @@ export function Field({ label, error, hint, style, ...props }: TextInputProps & 
 export function Stepper({ value, onChange, step = 1, unit }: { value: number; onChange: (v: number) => void; step?: number; unit?: string }) {
   const c = useColors();
   const round = (v: number) => Math.max(0, Math.round(v * 1000) / 1000);
+  const text = `${value}${unit ? ` ${unit}` : ''}`;
   const btn = (icon: IconName, delta: number, label: string) => (
     <Pressable
       accessibilityRole="button" accessibilityLabel={label} onPress={() => onChange(round(value + delta))}
       style={({ pressed }) => ({ width: TOUCH, height: TOUCH, borderRadius: radius.sm, backgroundColor: c.surfaceAlt, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1 })}>
-      <Ionicons name={icon} size={20} color={c.text} />
+      <Ionicons {...decorative} name={icon} size={20} color={c.text} />
     </Pressable>
   );
   return (
     <Row gap={space.md}>
-      {btn('remove', -step, '-')}
-      <T v="heading" style={{ minWidth: 64, textAlign: 'center' }}>{`${value}${unit ? ` ${unit}` : ''}`}</T>
-      {btn('add', step, '+')}
+      {btn('remove', -step, t.a11yDecrease)}
+      {/* The value is an "adjustable" element: screen reader users swipe up/down to change it. */}
+      <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel={t.quantity}
+        accessibilityValue={{ min: 0, max: 9999, now: value, text }}
+        aria-valuenow={value} aria-valuemin={0} aria-valuemax={9999} aria-valuetext={text}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={(e) => onChange(round(value + (e.nativeEvent.actionName === 'increment' ? step : -step)))}>
+        <T v="heading" style={{ minWidth: 64, textAlign: 'center' }}>{text}</T>
+      </View>
+      {btn('add', step, t.a11yIncrease)}
     </Row>
   );
 }
@@ -190,18 +217,20 @@ export function Stepper({ value, onChange, step = 1, unit }: { value: number; on
 export function Segmented<K extends string>({ options, value, onChange }: { options: { key: K; label: string }[]; value: K; onChange: (k: K) => void }) {
   const c = useColors();
   return (
-    <Row gap={0} style={{ backgroundColor: c.surfaceAlt, borderRadius: radius.sm, padding: 3 }}>
-      {options.map((o) => {
+    <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.surfaceAlt, borderRadius: radius.sm, padding: 3 }}>
+      {options.map((o, i) => {
         const on = o.key === value;
         return (
           <Pressable
-            key={o.key} onPress={() => onChange(o.key)} accessibilityRole="button" accessibilityState={{ selected: on }}
-            style={{ flex: 1, minHeight: 38, borderRadius: radius.sm - 2, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.surface : 'transparent' }}>
+            key={o.key} onPress={() => onChange(o.key)}
+            accessibilityRole="radio" accessibilityLabel={o.label} accessibilityState={{ checked: on }} aria-checked={on}
+            accessibilityHint={`${i + 1} / ${options.length}`}
+            style={{ flex: 1, minHeight: TOUCH - 6, borderRadius: radius.sm - 2, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.surface : 'transparent' }}>
             <Text style={[font.label, { color: on ? c.text : c.textMuted }]}>{o.label}</Text>
           </Pressable>
         );
       })}
-    </Row>
+    </View>
   );
 }
 
@@ -223,7 +252,7 @@ export function StatusPill({ status }: { status: ItemStatus }) {
   const tone = statusTone(status, c);
   return (
     <Row gap={4} style={{ backgroundColor: tone.bg, paddingHorizontal: space.sm, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start' }}>
-      <Ionicons name={tone.icon} size={13} color={tone.fg} />
+      <Ionicons {...decorative} name={tone.icon} size={13} color={tone.fg} />
       <Text style={[font.caption, { color: tone.fg }]}>{t[`status_${status}`]}</Text>
     </Row>
   );
@@ -247,7 +276,7 @@ export function Notice({ text, tone = 'info', icon }: { text: string; tone?: 'in
   }[tone];
   return (
     <Row gap={space.sm} style={{ backgroundColor: map.bg, padding: space.md, borderRadius: radius.md, alignItems: 'flex-start' }}>
-      <Ionicons name={icon ?? map.icon} size={18} color={map.fg} style={{ marginTop: 1 }} />
+      <Ionicons {...decorative} name={icon ?? map.icon} size={18} color={map.fg} style={{ marginTop: 1 }} />
       <Text style={[font.label, { color: map.fg, flex: 1, fontWeight: '500' }]}>{text}</Text>
     </Row>
   );
@@ -257,10 +286,10 @@ export function EmptyState({ icon, title, body, children }: { icon: IconName; ti
   const c = useColors();
   return (
     <View style={{ alignItems: 'center', gap: space.md, paddingVertical: space.xl }}>
-      <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+      <View {...decorative} style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
         <Ionicons name={icon} size={34} color={c.primary} />
       </View>
-      <T v="heading" style={{ textAlign: 'center' }}>{title}</T>
+      <T v="heading" header style={{ textAlign: 'center' }}>{title}</T>
       {body ? <T color="textMuted" style={{ textAlign: 'center' }}>{body}</T> : null}
       {children}
     </View>

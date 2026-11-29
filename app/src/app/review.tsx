@@ -8,6 +8,7 @@ import { t } from '@/i18n';
 import { Button, Card, EmptyState, Field, IconButton, Notice, Row, Screen, Segmented, Stepper, T } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { displayDate } from '@/ui/format';
+import { announce } from '@/ui/a11y';
 import { Steps } from '@/ui/Steps';
 import { space, useColors } from '@/ui/theme';
 
@@ -55,6 +56,7 @@ export default function Review() {
       expiryDate: l.expiryDate, dateType: l.dateType, dateSource: 'user', receiptId,
     })));
     setDraft([]);
+    announce(t.a11yAdded(valid.length));
     router.dismissTo('/home');
   };
 
@@ -85,7 +87,7 @@ export default function Review() {
             <View style={{ flex: 1 }}>
               <Field label={t.name} value={l.name} onChangeText={(v) => update(l.key, { name: v })} />
             </View>
-            <IconButton icon="trash-outline" tone="danger" label={t.removeLine} onPress={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} />
+            <IconButton icon="trash-outline" tone="danger" label={`${t.removeLine}: ${l.name || t.name}`} onPress={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} />
           </Row>
           <Row gap={space.md} style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <View style={{ gap: space.xs }}>

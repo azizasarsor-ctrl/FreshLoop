@@ -6,12 +6,13 @@ import { activeItems, useStore } from '@/data/store';
 import { computeStatus, needsAttention } from '@/domain/status';
 import { t } from '@/i18n';
 import { Button, Card, EmptyState, Row, Screen, SectionHeader, T } from '@/ui/components';
+import { decorative } from '@/ui/a11y';
 import { ItemRow } from '@/ui/ItemRow';
 import { font, radius, space, useColors, type Palette } from '@/ui/theme';
 
 function Stat({ value, label, color, bg }: { value: number; label: string; color: string; bg: string }) {
   return (
-    <View style={{ flex: 1, backgroundColor: bg, borderRadius: radius.md, padding: space.md, gap: 2 }}>
+    <View accessible accessibilityLabel={t.a11yStat(value, label)} style={{ flex: 1, backgroundColor: bg, borderRadius: radius.md, padding: space.md, gap: 2 }}>
       <T v="display" style={{ color }}>{value}</T>
       <T v="caption" style={{ color }}>{label}</T>
     </View>
@@ -22,19 +23,21 @@ function ScanHero({ c }: { c: Palette }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={t.scanReceipt}
+      accessibilityHint={t.scanReceiptHint}
       onPress={() => router.push('/scan')}
       style={({ pressed }) => ({
         backgroundColor: c.primary, borderRadius: radius.lg, padding: space.lg, flexDirection: 'row',
         alignItems: 'center', gap: space.lg, opacity: pressed ? 0.9 : 1,
       })}>
-      <View style={{ width: 56, height: 56, borderRadius: radius.md, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+      <View {...decorative} style={{ width: 56, height: 56, borderRadius: radius.md, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' }}>
         <Ionicons name="receipt" size={30} color={c.onPrimary} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <T v="title" style={{ color: c.onPrimary }}>{t.scanReceipt}</T>
-        <T v="label" style={{ color: c.onPrimary, opacity: 0.85, fontWeight: '500' }}>{t.scanReceiptHint}</T>
+        <T v="label" style={{ color: c.onPrimary, fontWeight: '500' }}>{t.scanReceiptHint}</T>
       </View>
-      <Ionicons name="chevron-back" size={22} color={c.onPrimary} />
+      <Ionicons {...decorative} name="chevron-back" size={22} color={c.onPrimary} />
     </Pressable>
   );
 }
@@ -52,7 +55,7 @@ export default function Home() {
     <Screen>
       <View style={{ gap: 2 }}>
         <T v="caption" color="textMuted" style={{ letterSpacing: 1.5, alignSelf: 'flex-start' }}>{t.appName}</T>
-        <T v="display">{`${t.hello}${name ? `, ${name}` : ''}`}</T>
+        <T v="display" header>{`${t.hello}${name ? `, ${name}` : ''}`}</T>
       </View>
 
       {active.length === 0 ? (
@@ -84,7 +87,7 @@ export default function Home() {
               attention.slice(0, 6).map((i) => <ItemRow key={i.id} item={i} />)
             ) : (
               <Card style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Ionicons name="checkmark-circle" size={22} color={c.fresh} />
+                <Ionicons {...decorative} name="checkmark-circle" size={22} color={c.fresh} />
                 <T style={{ ...font.body, flex: 1 }} color="textMuted">{t.attentionEmpty}</T>
               </Card>
             )}
