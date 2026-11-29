@@ -9,6 +9,7 @@ import { computeStatus } from '@/domain/status';
 import type { ActiveStatus } from '@/domain/types';
 import { t } from '@/i18n';
 import { Chip, EmptyState, Row, T } from '@/ui/components';
+import { decorative } from '@/ui/a11y';
 import { ItemRow } from '@/ui/ItemRow';
 import { font, radius, space, TOUCH, useColors } from '@/ui/theme';
 
@@ -40,17 +41,17 @@ export default function Inventory() {
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: c.bg }}>
       <View style={{ padding: space.lg, paddingBottom: space.sm, gap: space.md }}>
         <Row style={{ justifyContent: 'space-between' }}>
-          <T v="display">{t.tabInventory}</T>
+          <T v="display" header>{t.tabInventory}</T>
           <Pressable
             accessibilityRole="button" accessibilityLabel={t.addManual} onPress={() => router.push('/add')}
             style={{ width: TOUCH, height: TOUCH, borderRadius: radius.pill, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="add" size={26} color={c.onPrimary} />
+            <Ionicons {...decorative} name="add" size={26} color={c.onPrimary} />
           </Pressable>
         </Row>
-        <Row style={{ backgroundColor: c.surface, borderRadius: radius.md, borderWidth: 1, borderColor: c.border, paddingHorizontal: space.md }}>
-          <Ionicons name="search" size={18} color={c.textFaint} />
+        <Row style={{ backgroundColor: c.surface, borderRadius: radius.md, borderWidth: 1, borderColor: c.inputBorder, paddingHorizontal: space.md }}>
+          <Ionicons {...decorative} name="search" size={18} color={c.textFaint} />
           <TextInput
-            value={q} onChangeText={setQ} placeholder={t.search} placeholderTextColor={c.textFaint}
+            value={q} onChangeText={setQ} placeholder={t.search} accessibilityLabel={t.search} accessibilityRole="search" placeholderTextColor={c.textFaint}
             style={[font.body, { flex: 1, minHeight: TOUCH, color: c.text }]}
           />
         </Row>

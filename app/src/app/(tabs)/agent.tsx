@@ -8,6 +8,7 @@ import { useStore } from '@/data/store';
 import { t } from '@/i18n';
 import { createSession } from '@/services/agent/session';
 import { mockTranscribe, speak, stopSpeaking } from '@/services/agent/voice';
+import { announce, decorative, useScreenReader } from '@/ui/a11y';
 import { AgentAvatar, MessageBubble, MicButton, TypingDots, Waveform, type ChatMessage, type VoicePhase } from '@/ui/agent';
 import { Chip, IconButton, Notice, Row, T } from '@/ui/components';
 import { font, radius, space, TOUCH, useColors } from '@/ui/theme';
@@ -28,6 +29,7 @@ export default function Agent() {
   const [readAloud, setReadAloud] = useState(true);
   const [showNote, setShowNote] = useState(false);
   const list = useRef<FlatList<ChatMessage>>(null);
+  const screenReader = useScreenReader();
 
   useEffect(() => () => stopSpeaking(), []);
   useEffect(() => {
@@ -45,14 +47,18 @@ export default function Agent() {
     const reply = await session.send(q, { items, exclude });
     if (reply.excludeAdd?.length) setExclude((e) => [...e, ...reply.excludeAdd!]);
     setMessages((m) => [...m, { id: id(), role: 'agent', text: reply.text, reply }]);
-    // Replies to spoken questions are read aloud; typed ones only when the toggle is on.
-    if (readAloud || viaVoice) {
+    // With VoiceOver/TalkBack on, the screen reader reads the reply (no second voice on top of it).
+    if (screenReader) {
+      announce(t.a11yAgentSays(reply.text));
+      setPhase('idle');
+    } else if (readAloud || viaVoice) {
+      // Replies to spoken questions are read aloud; typed ones only when the toggle is on.
       setPhase('speaking');
       speak(reply.text, () => setPhase((p) => (p === 'speaking' ? 'idle' : p)));
     } else {
       setPhase('idle');
     }
-  }, [phase, session, items, exclude, readAloud]);
+  }, [phase, session, items, exclude, readAloud, screenReader]);
 
   const onMic = async () => {
     if (phase === 'speaking') { stopSpeaking(); setPhase('idle'); return; }
@@ -76,12 +82,14 @@ export default function Agent() {
         <Row gap={space.md}>
           <AgentAvatar size={40} />
           <View style={{ flex: 1 }}>
-            <T v="heading">{t.agentTitle}</T>
-            <Pressable onPress={() => setShowNote((v) => !v)} hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+            <T v="heading" header>{t.agentTitle}</T>
+            <Pressable
+              onPress={() => setShowNote((v) => !v)} hitSlop={8} style={{ alignSelf: 'flex-start' }}
+              accessibilityRole="button" accessibilityLabel={t.mockMode} accessibilityState={{ expanded: showNote }}>
               <Row gap={4} style={{ backgroundColor: c.expiringSoft, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2, marginTop: 2 }}>
-                <Ionicons name="flask" size={12} color={c.expiring} />
+                <Ionicons {...decorative} name="flask" size={12} color={c.expiring} />
                 <T v="caption" color="expiring">{t.mockMode}</T>
-                <Ionicons name={showNote ? 'chevron-up' : 'information-circle-outline'} size={12} color={c.expiring} />
+                <Ionicons {...decorative} name={showNote ? 'chevron-up' : 'information-circle-outline'} size={12} color={c.expiring} />
               </Row>
             </Pressable>
           </View>
@@ -111,7 +119,7 @@ export default function Agent() {
 
         {/* Voice panel */}
         {phase === 'listening' || phase === 'speaking' ? (
-          <View style={{ alignItems: 'center', gap: space.xs, paddingVertical: space.md, backgroundColor: c.surface, borderTopWidth: 1, borderColor: c.border }}>
+          <View accessibilityLiveRegion="polite" style={{ alignItems: 'center', gap: space.xs, paddingVertical: space.md, backgroundColor: c.surface, borderTopWidth: 1, borderColor: c.border }}>
             <Waveform active color={phase === 'listening' ? c.danger : c.primary} />
             <T v="heading" color={phase === 'listening' ? 'danger' : 'primary'}>{phase === 'listening' ? t.listening : t.speaking}</T>
             <T v="caption" color="textMuted">{phase === 'listening' ? t.listeningHint : t.stop}</T>
@@ -127,11 +135,12 @@ export default function Agent() {
 
         {/* Composer */}
         <Row gap={space.sm} style={{ paddingHorizontal: space.lg, paddingVertical: space.sm, backgroundColor: c.surface, borderTopWidth: 1, borderColor: c.border }}>
-          <Row style={{ flex: 1, backgroundColor: c.bg, borderRadius: radius.pill, borderWidth: 1, borderColor: c.border, paddingStart: space.lg, paddingEnd: 4, minHeight: TOUCH + 4 }}>
+          <Row style={{ flex: 1, backgroundColor: c.bg, borderRadius: radius.pill, borderWidth: 1, borderColor: c.inputBorder, paddingStart: space.lg, paddingEnd: 4, minHeight: TOUCH + 4 }}>
             <TextInput
               value={draft}
               onChangeText={setDraft}
               placeholder={t.typeMessage}
+              accessibilityLabel={t.typeMessage}
               placeholderTextColor={c.textFaint}
               onSubmitEditing={() => ask(draft)}
               returnKeyType="send"
@@ -142,7 +151,7 @@ export default function Agent() {
               <Pressable
                 accessibilityRole="button" accessibilityLabel={t.send} onPress={() => ask(draft)} disabled={busy}
                 style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.5 : 1 }}>
-                <Ionicons name="arrow-up" size={20} color={c.onPrimary} />
+                <Ionicons {...decorative} name="arrow-up" size={20} color={c.onPrimary} />
               </Pressable>
             ) : null}
           </Row>

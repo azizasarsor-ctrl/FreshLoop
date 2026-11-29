@@ -46,6 +46,21 @@ Out of the MVP (later stages): AI recipes, AI agent, shopping list, shared house
 - Hebrew is the default language, RTL layout. All UI text goes through i18n. Planned languages: Hebrew, Arabic, English, Russian.
 - Mobile-first; colors and spacing come from `src/theme.ts` (taken from the Stitch design).
 
+## Accessibility (Israeli Standard 5568 / WCAG AA)
+
+Israeli law (Equal Rights for Persons with Disabilities, service accessibility regulations) requires digital services to meet Israeli Standard 5568, which is based on WCAG at level AA. Every screen must keep:
+
+- Text contrast of at least 4.5:1, and 3:1 for control borders (`inputBorder`). New colors go in `src/ui/theme.ts` and must pass `src/ui/__tests__/contrast.test.ts`.
+- A spoken name for every control: `accessibilityLabel` on icon-only buttons, the visible label on inputs (`Field` does this), and `header` on screen and section titles (`<T header>`).
+- Decorative icons and color stripes hidden from screen readers with `{...decorative}` from `src/ui/a11y.ts`. Information is never conveyed by color alone.
+- Touch targets of at least 44pt (`TOUCH`).
+- No fixed heights that clip text: font sizes follow the device setting.
+- Animations stop when the OS "reduce motion" setting is on (`useReduceMotion`).
+- Status changes announced with `announce()`; form errors shown as text with `accessibilityRole="alert"`.
+- The accessibility statement (`src/app/accessibility.tsx`, text in `src/i18n/statement.he.ts`) updated with every accessibility change, including `lastUpdated` and the coordinator's contact details in `src/config/accessibility.ts`.
+
+Before merging UI changes, run the axe-core audit on the web build (`npx expo export --platform web`) and check with VoiceOver or TalkBack on a device.
+
 ## Secrets
 
 - Never commit keys. API keys (Stitch, OCR, Firebase) come from environment variables, e.g. `STITCH_API_KEY`.

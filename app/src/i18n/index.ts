@@ -1,4 +1,5 @@
 import { he } from './he';
+import { statement as statementHe } from './statement.he';
 
 export type Lang = 'he' | 'ar' | 'en' | 'ru';
 export const LANGS: { code: Lang; label: string; ready: boolean }[] = [
@@ -10,3 +11,6 @@ export const LANGS: { code: Lang; label: string; ready: boolean }[] = [
 
 /** Only Hebrew ships in the MVP; other languages will plug in here with the same keys. */
 export const t = he;
+
+/** Accessibility statement text. */
+export const statement = statementHe;

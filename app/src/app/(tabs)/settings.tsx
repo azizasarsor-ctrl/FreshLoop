@@ -7,10 +7,11 @@ import { LANGS, t } from '@/i18n';
 import { Button, Card, Chip, Notice, Row, Screen, T, s } from '@/ui/components';
 import { radius, space, useColors, type Palette } from '@/ui/theme';
 import type { IconName } from '@/ui/components';
+import { decorative } from '@/ui/a11y';
 
 function SettingIcon({ name, c }: { name: IconName; c: Palette }) {
   return (
-    <View style={{ width: 36, height: 36, borderRadius: radius.sm, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+    <View {...decorative} style={{ width: 36, height: 36, borderRadius: radius.sm, backgroundColor: c.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
       <Ionicons name={name} size={20} color={c.primary} />
     </View>
   );
@@ -22,7 +23,7 @@ export default function Settings() {
 
   return (
     <Screen>
-      <T v="display">{t.tabSettings}</T>
+      <T v="display" header>{t.tabSettings}</T>
 
       <Card>
         <Row gap={space.md}>
@@ -34,6 +35,8 @@ export default function Settings() {
           {/* direction: ltr keeps the switch thumb on the expected side under RTL on web. */}
           <View style={{ direction: 'ltr' }}>
             <Switch
+              accessibilityLabel={t.notifications}
+              accessibilityHint={t.notificationsHint}
               value={settings.notifications}
               onValueChange={(v) => setSettings({ notifications: v })}
               trackColor={{ true: c.primary, false: c.border }}
@@ -57,6 +60,17 @@ export default function Settings() {
               onPress={l.ready ? () => setSettings({ lang: l.code }) : undefined}
             />
           ))}
+        </Row>
+      </Card>
+
+      <Card onPress={() => router.push('/accessibility')}>
+        <Row gap={space.md}>
+          <SettingIcon name="accessibility" c={c} />
+          <View style={{ flex: 1 }}>
+            <T v="heading">{t.accessibility}</T>
+            <T v="caption" color="textMuted">{t.accessibilityHint}</T>
+          </View>
+          <Ionicons {...decorative} name="chevron-back" size={18} color={c.textFaint} />
         </Row>
       </Card>
 

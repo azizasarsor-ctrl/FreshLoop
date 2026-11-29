@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import { computeStatus } from '@/domain/status';
 import type { Item } from '@/domain/types';
 import { t } from '@/i18n';
+import { decorative } from './a11y';
 import { Row, StatusPill, T, Tag, statusTone } from './components';
 import { formatQty, relativeDays } from './format';
 import { radius, space, TOUCH, useColors } from './theme';
@@ -14,9 +15,14 @@ export function ItemRow({ item }: { item: Item }) {
   const c = useColors();
   const status = computeStatus(item);
   const tone = statusTone(status, c);
+  const urgent = status === 'needs_check' || status === 'expiring';
+  const estimated = item.expiryDate && item.dateSource === 'estimated' ? `, ${t.estimated}` : '';
   return (
     <Pressable
       accessibilityRole="button"
+      // One spoken summary per row instead of five separate fragments.
+      accessibilityLabel={t.a11yItem(item.name, formatQty(item.quantity, item.unit), relativeDays(item.expiryDate) + estimated, urgent ? t[`status_${status}`] : '')}
+      accessibilityHint={t.a11yOpenItem}
       onPress={() => router.push(`/item/${item.id}`)}
       style={({ pressed }) => ({
         flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: TOUCH + 20,
@@ -24,7 +30,7 @@ export function ItemRow({ item }: { item: Item }) {
         paddingVertical: space.md, paddingStart: space.md, paddingEnd: space.sm, overflow: 'hidden',
         opacity: pressed ? 0.85 : 1,
       })}>
-      <View style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: tone.fg }} />
+      <View {...decorative} style={{ width: 4, alignSelf: 'stretch', borderRadius: 2, backgroundColor: tone.fg }} />
       <View style={{ flex: 1, gap: 4 }}>
         <T v="heading" numberOfLines={1}>{item.name}</T>
         <Row gap={space.sm}>
@@ -36,8 +42,8 @@ export function ItemRow({ item }: { item: Item }) {
           {item.expiryDate && item.dateSource === 'estimated' ? <Tag label={t.estimated} tone="expiring" /> : null}
         </Row>
       </View>
-      {status === 'needs_check' || status === 'expiring' ? <StatusPill status={status} /> : null}
-      <Ionicons name="chevron-back" size={18} color={c.textFaint} />
+      {urgent ? <StatusPill status={status} /> : null}
+      <Ionicons {...decorative} name="chevron-back" size={18} color={c.textFaint} />
     </Pressable>
   );
 }
