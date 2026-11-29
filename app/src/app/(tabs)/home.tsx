@@ -73,7 +73,10 @@ export default function Home() {
           </Row>
 
           <ScanHero c={c} />
-          <Button kind="ghost" icon="create-outline" label={t.addManual} onPress={() => router.push('/add')} />
+          <Row gap={space.sm}>
+            <Button style={{ flex: 1 }} kind="ghost" icon="create-outline" label={t.addManual} onPress={() => router.push('/add')} />
+            <Button style={{ flex: 1 }} kind="secondary" icon="mic" label={t.askAgent} onPress={() => router.push('/agent')} />
+          </Row>
 
           <View style={{ gap: space.md }}>
             <SectionHeader title={t.attentionTitle} action={t.seeAll} onAction={() => router.push('/inventory')} />
