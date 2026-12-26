@@ -1,0 +1,138 @@
+# Environments, hosting and CLI comparison
+
+FreshLoop runs on **Vercel** (hosting) and **Neon** (Postgres and authentication). This page defines the Dev and Production environments, records what is already configured and what still needs an owner's approval, and shows that the same technical requirements the lecturer demonstrates with Railway CLI and Neon CLI are met without migrating.
+
+Nothing on this page contains a secret. Hostnames, project ids and connection strings are deliberately left as placeholders.
+
+## 1. The environments
+
+| | **Production** | **Dev** | **Tests / CI** |
+|---|---|---|---|
+| Git branch | `main` | `dev` | pull request branches |
+| Backend (Vercel project `freshloop-backend`, root `backend`) | Production deployment | Preview deployment of branch `dev` | none |
+| Frontend (Vercel project `freshloop-app`, root `app`, Expo web export) | Production deployment | Preview deployment of branch `dev` | none |
+| Database | Neon branch `production` | Neon branch `dev` | Neon branch `schema-test` (synthetic data) |
+| Authentication | Neon Auth of `production` | Neon Auth of `dev` | Neon Auth of `schema-test` |
+| Database role used by the API | `freshloop_app` (restricted, row-level security) | `freshloop_app` of the `dev` branch | `freshloop_app` of `schema-test` |
+| Protection | Production domain is public; the API still requires a Neon Auth token | Deployment Protection **on** | n/a |
+
+Isolation: a Neon branch is a separate copy-on-write database with its own roles, passwords and Neon Auth instance, so Dev can never read or change Production data, and a Production secret is never used in Dev. Each Vercel environment carries only its own variables.
+
+## 2. Environment variables
+
+Set them in Vercel (**Project Settings > Environment Variables**) or with the script in section 5. Never commit them.
+
+**Backend project `freshloop-backend`**
+
+| Variable | Production | Preview, branch `dev` | Preview, all other branches |
+|---|---|---|---|
+| `DATABASE_URL` (secret) | `production` branch, role `freshloop_app`, pooled | `dev` branch, role `freshloop_app`, pooled | `schema-test` branch, role `freshloop_app`, pooled |
+| `NEON_AUTH_URL` | production Neon Auth URL | dev Neon Auth URL | schema-test Neon Auth URL |
+| `ALLOWED_ORIGINS` | production frontend origin | dev frontend origin | empty |
+
+Branch-specific Preview values override the general Preview values with the same name, so only the `dev` branch needs its own set.
+
+**Frontend project `freshloop-app`** (all public values, baked in at build time)
+
+| Variable | Production | Preview, branch `dev` |
+|---|---|---|
+| `EXPO_PUBLIC_API_URL` | production backend URL | dev backend URL |
+| `EXPO_PUBLIC_NEON_AUTH_URL` | production Neon Auth URL | dev Neon Auth URL |
+
+## 3. Status
+
+| Item | Status |
+|---|---|
+| Neon branches `production`, `schema-test` | Exist |
+| Neon branch `dev` (empty, migration `002` applied, 11 tables, row-level security on all) | **Created and verified** |
+| Neon Auth per branch | Exists for all three, each with its own URL |
+| Vercel project `freshloop-backend` | Exists. Its Preview variables currently point at `schema-test` |
+| Vercel project `freshloop-app` (frontend) | Not created yet |
+| `dev` branch variables for the backend | Needs the `dev` database password (section 5) |
+| Production variables and migration `002` on production | Not done. Needs owner approval (section 6) |
+| Git connection for automatic deployments | Not connected, on purpose (section 4) |
+
+## 4. How branches map to environments on Vercel
+
+Source: Vercel docs, *Environments* (`vercel.com/docs/deployments/environments`).
+
+- Pushing to the project's **production branch** (`main`) creates a Production deployment; every other branch and every pull request creates a **Preview** deployment.
+- A persistent Dev environment on any plan: push to `dev`, give that branch's Preview deployments their own variables (**branch-specific Preview variables**) and use the branch-specific URL, which always points to the latest `dev` deployment. **Custom environments** (a named `dev` or `staging` environment with branch tracking and its own domain) are a Pro or Enterprise feature; the branch approach needs no upgrade.
+- **The first deployment of a new Vercel project is always a Production deployment**, even from the CLI without `--prod` and even from another branch. So the first deployment of `freshloop-app` must be made on purpose, with production variables set, after approval. `freshloop-backend` already had its first deployment (it has no database settings and cannot reach any database).
+- Connecting the GitHub repository makes every later push deploy automatically (`main` to Production). That is why the Git connection waits for approval.
+
+**Known limitation, stated plainly.** With Deployment Protection on, every request to a Preview deployment must carry a Vercel login or the bypass header. A browser or phone app cannot send either to the Dev API, so an interactive Dev frontend cannot call a protected Dev backend. While protection stays on:
+
+- automated checks reach the Dev API with the `x-vercel-protection-bypass` header (`backend/scripts/preview-checks.ps1`);
+- interactive testing uses the local API (`npm run dev` in `backend`) with the web build on `localhost`.
+
+If the team later wants an interactive Dev frontend, the owner decides whether to turn protection off for the Dev backend only. The API still requires a valid Neon Auth token on every data route, and only `/api/health` is open.
+
+## 5. Runbook (CLI)
+
+All commands are safe to run in a personal terminal; secrets are typed at a hidden prompt, never put in the command line.
+
+```bash
+# one-time installs (optional: the Neon Console and the Neon connector do the same)
+npm i -g neonctl vercel      # the CLIs are called `neon` and `vercel`
+vercel login
+neon auth
+```
+
+```bash
+# Dev database (already created; shown for completeness)
+neon branches create --name dev --parent production
+neon branches list
+neon connection-string dev --role-name freshloop_app --pooled     # reset the role's password first
+```
+
+```bash
+# Backend: link once, then set Preview variables for the dev branch
+cd backend
+vercel link --project freshloop-backend
+vercel env add NEON_AUTH_URL --environment preview --git-branch dev            # value: the dev Neon Auth URL
+vercel env add DATABASE_URL  --environment preview --git-branch dev --sensitive # paste the dev connection string at the hidden prompt
+```
+
+```bash
+# Frontend: create the project, set the public variables, deploy ONLY after approval
+cd ../app
+vercel project add freshloop-app
+vercel link --project freshloop-app
+# build settings: root app, build `npx expo export --platform web`, output `dist` (see app/vercel.json)
+```
+
+Deploy commands: `vercel deploy` makes a Preview, `vercel deploy --prod` makes a Production deployment (approval required), `vercel logs`, `vercel rollback`, `vercel env pull`.
+
+The password of a role copied from another Neon branch is the same as on the parent. After creating a branch, **reset `freshloop_app`'s password on that branch** (Neon Console, branch, Roles) before using its connection string.
+
+## 6. Approvals still needed from the owner
+
+1. Apply migration `002` to the **production** database (rehearsed successfully on `dev`).
+2. Reset the `freshloop_app` password on `production` and `dev` and set the Vercel variables.
+3. Create the first (Production) deployment of the frontend and of any new backend release.
+4. Connect the GitHub repository to both Vercel projects.
+5. Merge `dev` into `main`.
+
+## 7. Does Vercel + Neon satisfy the Railway CLI + Neon CLI requirements?
+
+**Yes, without migrating.** The project needs a stateless request and response API plus a static web build; both run on Vercel. The Neon CLI is the same tool in both stacks.
+
+| Requirement | Railway CLI (lecturer) | Vercel CLI (this project) |
+|---|---|---|
+| Sign in | `railway login` | `vercel login` |
+| Link a folder to a project | `railway link`, `railway init` | `vercel link` |
+| Deploy | `railway up` | `vercel deploy` (Preview), `vercel deploy --prod` (Production) |
+| Separate environments | `railway environment new staging`; persistent environments and temporary PR environments | Production and Preview environments, plus branch-specific Preview variables; custom environments on Pro; a Preview deployment per pull request |
+| Environment variables | `railway variable set KEY=value` | `vercel env add KEY --environment <env> [--git-branch <branch>]`, `vercel env pull` |
+| Run locally with the cloud variables | `railway run`, `railway shell` | `vercel env pull` then run the app; `vercel dev` fails on Windows without symlink rights, so the repo ships `npm run dev` (`backend/scripts/dev-server.ts`) |
+| Logs | `railway logs` | `vercel logs` |
+| Redeploy, roll back | `railway redeploy`, `railway down` | `vercel redeploy`, `vercel rollback` |
+| Domains | `railway domain` | `vercel domains`, `vercel alias` |
+| Managed Postgres | `railway add --database postgres` | **Neon** (an external service; the same Neon is used with Railway too) |
+| Database branches per environment | not part of Railway | `neon branches create`, `neon connection-string <branch> --pooled`; Neon can also create a database branch per preview deployment through its Vercel integration or GitHub Actions |
+| Deploy from CI | `RAILWAY_TOKEN=... railway up` | `VERCEL_TOKEN` with `vercel deploy --prebuilt` in GitHub Actions |
+
+What Railway offers that Vercel does not match one for one: long-running servers and persistent containers. FreshLoop does not need them today. Server-side reminder scheduling (planned) would need a scheduled function; Vercel's cron limits for the chosen plan have **not** been verified here and must be checked before that feature starts.
+
+Sources: Vercel *Environments* (`vercel.com/docs/deployments/environments`); Railway *Environments* (`docs.railway.com/environments`) and *CLI* (`docs.railway.com/cli`); Neon *Connect Vercel and Neon manually* (`neon.com/docs/guides/vercel-manual`) and *Neon CLI* (`neon.com/docs/cli`). Checked 2026-12-26.

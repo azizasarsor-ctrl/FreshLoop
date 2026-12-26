@@ -50,8 +50,22 @@ Integration test against a real database (only ever the `schema-test` branch):
 ```powershell
 $env:TEST_DATABASE_URL = '<schema-test freshloop_app connection string>'
 $env:TEST_USER_ID = '<id of an existing user in neon_auth.user on that branch>'
-npm test
+npm run test:integration
 ```
+
+The test refuses to run unless the database is marked `freshloop:schema-test` (`comment on database`), creates its own throwaway household and deletes only that, so it never touches a real user's data.
+
+End-to-end test through sign-in and the HTTP API (a throwaway account on `schema-test` or `dev`, never production):
+
+```powershell
+$env:E2E_API_URL = 'http://localhost:3000'          # npm run dev, or a Preview URL
+$env:NEON_AUTH_URL = '<the Neon Auth URL of the same environment>'
+$env:E2E_EMAIL = '<test account email>'
+$env:E2E_PASSWORD = '<test account password>'
+npm run test:e2e
+```
+
+For a protected Preview URL also set `E2E_BYPASS_SECRET` (Vercel "Protection Bypass for Automation"). Environments, variables and deployment are described in [`../docs/ENVIRONMENTS.md`](../docs/ENVIRONMENTS.md).
 
 ## Database
 
