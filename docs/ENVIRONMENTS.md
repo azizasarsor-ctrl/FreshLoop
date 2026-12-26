@@ -61,6 +61,13 @@ Source: Vercel docs, *Environments* (`vercel.com/docs/deployments/environments`)
 - **The first deployment of a new Vercel project is always a Production deployment**, even from the CLI without `--prod` and even from another branch. So the first deployment of `freshloop-app` must be made on purpose, with production variables set, after approval. `freshloop-backend` already had its first deployment (it has no database settings and cannot reach any database).
 - Connecting the GitHub repository makes every later push deploy automatically (`main` to Production). That is why the Git connection waits for approval.
 
+**Branch-specific variables need a connected Git repository.** `vercel env add ... --git-branch dev` fails with "does not have a connected Git repository" until the project is connected to GitHub (Project Settings > Git > Connect). Connecting changes behaviour, so prepare for it first:
+
+- Set **Root Directory** to `backend` (backend project) or `app` (frontend project) before the first Git-triggered build; the repository root holds both folders.
+- Both `vercel.json` files contain `"git": { "deploymentEnabled": { "main": false } }`, so a push or merge to `main` does **not** create a Production deployment. Production is deployed only on purpose (`vercel deploy --prod`) after the owner approves, and this setting is removed from `vercel.json` only when Production auto-deploy is wanted.
+- Every other branch (`dev`, feature branches, pull requests) deploys as a **Preview** and, with Deployment Protection on, is reachable only with a Vercel login or the bypass header.
+- Preview variables without a branch (currently `schema-test`) still apply to feature-branch Previews; the branch-specific `dev` values override them for `dev` only.
+
 **Known limitation, stated plainly.** With Deployment Protection on, every request to a Preview deployment must carry a Vercel login or the bypass header. A browser or phone app cannot send either to the Dev API, so an interactive Dev frontend cannot call a protected Dev backend. While protection stays on:
 
 - automated checks reach the Dev API with the `x-vercel-protection-bypass` header (`backend/scripts/preview-checks.ps1`);
