@@ -34,6 +34,28 @@ Results of the checks run for pull request #3 (draft, into `dev`). All database 
 - The temporary test account on the `dev` Neon Auth was deleted, together with its household and item (the schema refuses to remove the last owner of a household, so the household went first). Afterwards the `dev` database and its auth hold 0 users, 0 sessions, 0 accounts, 0 households and 0 items.
 - The Vercel Protection Bypass secret used for the run was revoked; a new one replaced it. Vercel requires one bypass secret to be exposed to deployments as an environment variable, so the new secret was made that one first and the old one revoked afterwards. Deployment Protection stayed on throughout.
 
+## Release checks before promoting `dev` to `main` (2026-12-27)
+
+| Check | Environment | Result |
+|---|---|---|
+| PR #5 (`dev` into `main`) CI: app typecheck, lint, tests, web build; backend typecheck, tests; Vercel builds | GitHub | all pass; mergeable and clean |
+| Schema parity: diff of `production` vs `dev` and of `dev` vs `schema-test` | Neon | both diffs empty, so migrations `001` and `002` are in effect on all three |
+| Production security audit (read-only) | Neon `production` | row-level security on all 11 tables with 1 to 4 policies each; `freshloop_app` can log in but is not a superuser and cannot bypass RLS; `app_user` cannot log in; 0 grants to the public role; no function executable by the public role; `freshloop_app` cannot read `neon_auth` user, session or account, cannot insert into `households`, cannot truncate, cannot create objects and is not a member of the owner role; 0 households, items, users and sessions |
+| `npm run test:e2e` after the Dev database password was replaced (second Dev run) | Dev backend Preview with its bypass header, Neon `dev` | 2 of 2 pass; also proves the new Dev `DATABASE_URL` works |
+| `scripts/preview-checks.ps1` (11 checks) | Dev backend Preview | 11 of 11 pass; the `alg=none` token is blocked by Vercel's firewall (403), the other forged tokens get 401 from the API |
+| Unauthenticated checks through the Vercel CLI login (7 checks) | Dev backend Preview | 7 of 7 pass |
+
+### Manual security review of the code that moves to `main`
+The built-in `/security-review` could not start (the app's shell has no `git` on its PATH), so the code was reviewed by hand. It should still be run once after restarting the app.
+- **Authentication** (`backend/lib/auth.ts`): EdDSA only, issuer and audience pinned to the auth origin, expiry enforced, the subject must be a UUID. No finding.
+- **Database access** (`backend/lib/db.ts`, `repo.ts`): every request runs in one transaction with `app.user_id` set transaction-locally, so a pooled connection cannot leak an identity. All values are bound parameters; the only interpolated fragments are a constant column list and a fixed lock clause. No finding.
+- **Input validation** (`backend/lib/schemas.ts`): strict zod schemas with length, range and calendar-date limits and at most 100 items per request. No finding.
+- **CORS and errors** (`backend/lib/vercel.ts`, `handler.ts`): origins come from an allow-list, no credentials header, unlisted origins get 403 on preflight; error bodies hold only a code and a generic message; responses are `no-store`. No finding.
+- **App sign-in client** (`app/src/services/neonAuth.ts`): the password and a long-lived token are never stored by the app; the short-lived token is kept in memory only. No finding.
+- **Open items (accepted for the academic MVP):** there is no API rate limiting; Vercel Deployment Protection is the only throttle in front of the API.
+
+### Cleanup after the second Dev end-to-end run (2026-12-27)
+The temporary Dev account, its household and its item were deleted, and afterwards the `dev` database and its auth hold 0 users, 0 sessions, 0 accounts, 0 households and 0 items.
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.

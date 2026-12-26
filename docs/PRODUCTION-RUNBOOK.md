@@ -1,9 +1,9 @@
 # Production rollout runbook
 
-Nothing here has been done. Every step that changes production needs the owner's explicit approval first. No secrets are written in this file; connection strings are typed only at hidden prompts.
+Steps marked done were done with the owner's approval; no Production deployment has been made. Every step that changes production needs the owner's explicit approval first. No secrets are written in this file; connection strings are typed only at hidden prompts.
 
 ## Facts this plan relies on
-- Production database: Neon branch `production`. It has the baseline schema (migration `001`), no migration `002`, and no data or users. Its `freshloop_app` password is unknown to everyone and must be reset before the backend can use it.
+- Production database: Neon branch `production`. It has migrations `001` and `002` (applied 2026-12-27, schema identical to `dev` and `schema-test`) and no data or users. Its `freshloop_app` password was reset by the owner and stored only as the Production `DATABASE_URL` in Vercel.
 - Production auth: its own Neon Auth instance (`ep-purple-recipe...`), separate from Dev and `schema-test`.
 - Vercel: `freshloop-backend` (domain `freshloop-backend.vercel.app`) and `freshloop-app` (domain `freshloop-app-bice.vercel.app`). `main` never auto-deploys (`vercel.json` plus the Ignored Build Step), so each Production deployment is made by hand.
 - **Deployment Protection is set to "all except custom domains", so even the Production `*.vercel.app` URLs ask for a Vercel login.** A phone or a visitor's browser cannot pass that, so the Production app is reachable by real users only through a **custom domain** or after the owner changes the protection setting. This is the owner's decision; this runbook does not change it.
@@ -14,8 +14,8 @@ Nothing here has been done. Every step that changes production needs the owner's
 |---|---|---|---|
 | 1 | ~~Snapshot `production` (rollback point)~~ **Done 2026-12-27** as the backup branch `backup-production-pre-002` (the snapshot limit was reached) | Claude | done |
 | 2 | ~~Apply migration `002` to `production` and verify~~ **Done 2026-12-27**, verified identical to `dev` | Claude | done |
-| 3 | Reset `freshloop_app`'s password on the `production` branch (Neon console), copy the pooled string | owner | n/a |
-| 4 | Production variables on `freshloop-backend`: `NEON_AUTH_URL` and `ALLOWED_ORIGINS` **set 2026-12-27**; `DATABASE_URL` (secret, hidden prompt) **still to do** | owner for `DATABASE_URL` | done except `DATABASE_URL` |
+| 3 | Reset `freshloop_app`'s password on the `production` branch (Neon console), copy the pooled string. **Done by the owner 2026-12-27** (the first attempt reset the `dev` role by mistake and was redone) | owner | done |
+| 4 | Production variables on `freshloop-backend`: `NEON_AUTH_URL` and `ALLOWED_ORIGINS` **set 2026-12-27**; `DATABASE_URL` (secret) **set by the owner 2026-12-27**, Production only, after the password reset on the `production` branch; proven by the first Production health check | owner for `DATABASE_URL` | done |
 | 5 | Production variables on `freshloop-app`: `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_NEON_AUTH_URL` **set 2026-12-27** | Claude | done |
 | 6 | Deploy the backend to Production from `main`'s code (`vercel deploy --prod` in `backend`) and run the unauthenticated checks | owner or Claude | yes (production deploy) |
 | 7 | Production frontend origin added to the production Neon Auth trusted origins **2026-12-27** | Claude | done |
