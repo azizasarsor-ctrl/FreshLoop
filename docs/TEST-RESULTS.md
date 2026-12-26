@@ -56,6 +56,24 @@ The built-in `/security-review` could not start (the app's shell has no `git` on
 
 ### Cleanup after the second Dev end-to-end run (2026-12-27)
 The temporary Dev account, its household and its item were deleted, and afterwards the `dev` database and its auth hold 0 users, 0 sessions, 0 accounts, 0 households and 0 items.
+## Production deployment (2026-12-27, owner-approved)
+
+Both Production deployments were made from `main` at the merge commit `fb239f5` with `vercel deploy --prod`, run from the repository root because both Vercel projects have a Root Directory. Deployment Protection stayed on.
+
+| Check | Result |
+|---|---|
+| Backend Production deployment (`freshloop-backend.vercel.app`) | READY; replaces the old dead Production deployment built from `ab3a962` |
+| 8 unauthenticated checks through the Vercel CLI login | 8 of 8 pass: health 200, items, me and settings without a token 401, garbage token 401, forged HS256 token 401, `alg=none` blocked by Vercel's firewall (403), unsupported method 405 |
+| `npm run test:e2e` against the Production backend, Production auth and Neon `production` | 2 of 2 pass; this proves the Production `DATABASE_URL` and the Production auth work together |
+| `scripts/preview-checks.ps1` (11 checks) against the Production backend | 11 of 11 pass |
+| Frontend Production deployment (`freshloop-app-bice.vercel.app`) | READY, from `main` `fb239f5`; serves the app and falls back to `index.html` on unknown paths |
+| Frontend bundle inspection | It points at the production API and the production auth, contains no Dev or `schema-test` hosts and no localhost or LAN address, and holds no connection string, token or private key |
+
+### Cleanup after the Production end-to-end run
+The throwaway account on the production auth, its household and its item were deleted. Afterwards `production` holds 0 users, sessions, accounts, households, members, items and reminders, and the 7 default waste reasons.
+
+### Not yet verified in Production
+- A person using the Production frontend in a browser or on a phone. Deployment Protection covers the Production `*.vercel.app` URLs, so a browser needs a Vercel login or the app needs a custom domain; the owner decides. The phone, VoiceOver or TalkBack and `/security-review` checks are planned for the next day.
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
