@@ -1,0 +1,25 @@
+# Test results: `feature/neon-backend`
+
+Results of the checks run for pull request #3 (draft, into `dev`). All database work used the Neon `schema-test` branch (synthetic data). Production was not touched. No connection strings, passwords or secrets are recorded here.
+
+| Date | Check | Where it ran | Result |
+|---|---|---|---|
+| 2026-12-26 | App unit tests (Jest), typecheck, lint | developer machine | 90 tests pass, typecheck clean, lint 0 errors (16 warnings in 3 legacy files) |
+| 2026-12-26 | Backend unit tests (Vitest), typecheck | developer machine | 38 tests pass, typecheck clean |
+| 2026-12-26 | CI (GitHub Actions: app and backend jobs) | pull request #3 | pass |
+| 2026-12-26 | `npm run test:integration` | Neon `schema-test`, role `freshloop_app` | 6 of 6 pass; no test data left behind |
+| 2026-12-26 | SQL replica of the integration test | `schema-test`, rolled back | 13 of 13 pass |
+| 2026-12-26 | Preview smoke checks (11) | protected Vercel Preview | 10 of 11 on the run; the 11th (`alg=none` token) was refused with Vercel's firewall 403 and the script now accepts that |
+| 2026-12-26 | Browser end to end (sign-up, sign-in, add, list) | local API and web build, `schema-test` | pass |
+| 2026-12-26 | Web build with axe-core (WCAG 2.0/2.1/2.2 A and AA): login, home, inventory, agent, settings | static web build | 0 violations except one axe false positive on the home scan button (axe joins its title and subtitle without a space); contrast is covered by the unit test |
+| 2026-12-27 | `npm run test:e2e` (real sign-in, JWT, HTTP API, database) | protected Vercel Preview with its bypass header, `schema-test` | 2 of 2 pass, with `--testTimeout=60000` |
+
+## Notes
+- **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
+- **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
+- **Timeout:** the default 5 s Vitest timeout was too short for the first requests to a Preview. The cause was not measured; a serverless start or a Neon compute resume is the likely reason.
+
+## Not yet covered
+- The built-in Security Review (the app's shell could not see Git; a manual review was done instead, see the PR).
+- VoiceOver or TalkBack, and the app on a physical device.
+- Dev and Production deployments, and migration `002` on production.

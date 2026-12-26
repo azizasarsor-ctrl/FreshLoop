@@ -65,6 +65,8 @@ $env:E2E_PASSWORD = '<test account password>'
 npm run test:e2e
 ```
 
+The script allows 60 s per test (`--testTimeout=60000`): the first requests to a Preview can be slow while the serverless function and the Neon compute start, and Vitest's default of 5 s is too short. A failure prints the HTTP status and API error code (for example `GET /api/me: expected HTTP 200, got 500 (internal_error)`, which usually means the deployment's `DATABASE_URL` is stale).
+
 For a protected Preview URL also set `E2E_BYPASS_SECRET` (Vercel "Protection Bypass for Automation"). Environments, variables and deployment are described in [`../docs/ENVIRONMENTS.md`](../docs/ENVIRONMENTS.md).
 
 ## Database
