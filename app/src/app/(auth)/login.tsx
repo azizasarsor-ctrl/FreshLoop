@@ -5,28 +5,45 @@ import { KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { t } from '@/i18n';
-import { decorative } from '@/ui/a11y';
-import { Button, Card, Field, Screen, Segmented, T } from '@/ui/components';
+import { announce, decorative } from '@/ui/a11y';
+import { Button, Card, Field, Notice, Screen, Segmented, T } from '@/ui/components';
 import { radius, space, useColors } from '@/ui/theme';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export default function Login() {
   const c = useColors();
-  const { signIn } = useStore();
+  const { authenticate } = useStore();
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [tried, setTried] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [authError, setAuthError] = useState<string>();
 
   const emailErr = tried && !EMAIL_RE.test(email.trim()) ? t.invalidEmail : undefined;
   const passErr = tried && password.length < 6 ? t.shortPassword : undefined;
 
-  const submit = () => {
+  const submit = async () => {
+    if (busy) return;
     setTried(true);
+    setAuthError(undefined);
     if (!EMAIL_RE.test(email.trim()) || password.length < 6) return;
-    // Firebase Auth replaces this once the project config is available; until then the account is local.
-    signIn(email.trim().toLowerCase());
+    setBusy(true);
+    const result = await authenticate(mode, email, password);
+    setBusy(false);
+    if (!result.ok) {
+      const message = {
+        invalid_credentials: t.authInvalid,
+        email_taken: t.authEmailTaken,
+        weak_password: t.authWeakPassword,
+        network: t.authNetwork,
+        unknown: t.authUnknown,
+      }[result.error];
+      setAuthError(message);
+      announce(message);
+      return;
+    }
     router.replace('/home');
   };
 
@@ -57,7 +74,12 @@ export default function Login() {
             secureTextEntry autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
             onSubmitEditing={submit}
           />
-          <Button size="lg" label={mode === 'login' ? t.loginCta : t.registerCta} onPress={submit} />
+          {authError ? (
+            <View accessibilityLiveRegion="polite" accessibilityRole="alert">
+              <Notice tone="danger" text={authError} />
+            </View>
+          ) : null}
+          <Button size="lg" label={mode === 'login' ? t.loginCta : t.registerCta} onPress={submit} loading={busy} disabled={busy} />
         </Card>
 
         <Pressable onPress={() => { setMode(mode === 'login' ? 'register' : 'login'); setTried(false); }} style={{ alignSelf: 'center', padding: space.md }}>
