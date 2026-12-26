@@ -41,3 +41,7 @@ example
 # generated native folders
 /ios
 /android
+
+# the example file documents the public settings and is meant to be committed
+!.env.example
+.vercel

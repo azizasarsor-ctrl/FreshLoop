@@ -49,12 +49,25 @@ export default function Review() {
   const valid = lines.filter((l) => l.name.trim());
   const missingDates = valid.filter((l) => !l.expiryDate).length;
 
-  const save = () => {
-    addItems(valid.map((l) => ({
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    setFailed(false);
+    const saved = await addItems(valid.map((l) => ({
       name: l.name.trim(), quantity: l.quantity, unit: l.unit,
       price: l.price ? Number(l.price.replace(',', '.')) || undefined : undefined,
       expiryDate: l.expiryDate, dateType: l.dateType, dateSource: 'user', receiptId,
     })));
+    setSaving(false);
+    if (!saved) {
+      // The review stays exactly as the user left it so nothing has to be typed again.
+      setFailed(true);
+      announce(t.saveFailed);
+      return;
+    }
     setDraft([]);
     announce(t.a11yAdded(valid.length));
     router.dismissTo('/home');
@@ -73,8 +86,13 @@ export default function Review() {
   return (
     <Screen edges={['bottom']} footer={
       <View style={{ gap: space.sm }}>
+        {failed ? (
+          <View accessibilityLiveRegion="polite" accessibilityRole="alert">
+            <Notice tone="danger" text={t.saveFailed} />
+          </View>
+        ) : null}
         {missingDates ? <T v="caption" color="textMuted" style={{ textAlign: 'center' }}>{t.missingDates(missingDates)}</T> : null}
-        <Button size="lg" icon="checkmark-done" label={t.reviewSave(valid.length)} onPress={save} disabled={!valid.length} />
+        <Button size="lg" icon="checkmark-done" label={t.reviewSave(valid.length)} onPress={save} disabled={!valid.length || saving} loading={saving} />
       </View>
     }>
       <Steps current={2} />

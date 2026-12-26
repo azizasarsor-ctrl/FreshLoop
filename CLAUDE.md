@@ -6,25 +6,54 @@ A mobile app (Android + iPhone) that reduces household food waste: inventory man
 
 - `app/` – Expo (React Native + TypeScript) app, Expo SDK 58. See `app/AGENTS.md` for Expo-specific rules: routes live in `app/src/app/`, use `npx expo install`, and never edit `ios/` or `android/` by hand.
 - `app/src/domain/` – pure business logic with no React or Expo imports. All product rules live here and are covered by tests.
-- `app/src/data/` – data layer behind an `InventoryRepo` interface (local storage first, Firebase later).
-- `design/` – screens generated in Google Stitch (HTML and screenshots). They are the visual reference for the screens; their HTML is not copied into the app.
+- `app/src/data/` – app state. Local storage on the device by default; when `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_NEON_AUTH_URL` are set, the account and items live on the server through the backend API.
+- `backend/` – Vercel serverless functions (TypeScript) between the app and Neon Postgres. See `backend/README.md`. Database migrations are in `backend/db/migrations/`.
+- `PRD.md` – product requirements, UI/UX, technology, Neon database and Vercel hosting. `docs/ENVIRONMENTS.md` – Dev and Production environments and the Vercel vs Railway comparison. Update them when a requirement or the architecture changes.
+- `design/` – screens generated in Google Stitch (HTML and screenshots), the visual reference for the screens; their HTML is not copied into the app. (The export is not in the repository at the moment.)
+- The `app/` (frontend) and `backend/` folders stay separate, each with its own `package.json`, tests and deployment.
 
-## Commands (run from `app/`)
+## Commands
+
+From `app/`:
 
 ```bash
 npm test               # Jest (jest-expo preset)
 npx tsc --noEmit       # typecheck
 npx expo lint          # lint
 npx expo start         # dev server (Expo Go on a phone)
-npx expo export --platform web   # web build for screenshots / Playwright checks
+npx expo export --platform web   # web build for screenshots / Playwright / axe checks
 ```
 
-Run tests, typecheck and lint before declaring a task done.
+From `backend/`:
+
+```bash
+npm run typecheck      # tsc --noEmit
+npm test               # unit tests (no network or database)
+npm run test:integration   # real database, Neon `schema-test` only (needs TEST_DATABASE_URL, TEST_USER_ID)
+npm run test:e2e           # sign in and use the running API (needs E2E_API_URL, NEON_AUTH_URL, E2E_EMAIL, E2E_PASSWORD)
+npm run dev            # local API on port 3000 (vercel dev needs symlink rights on Windows)
+```
+
+## Mandatory workflow
+
+These rules apply to every change, by people and by Claude.
+
+1. **One branch per feature.** Every new feature is developed in its own Git branch, cut from `dev` and named `feature/<short-name>` (`fix/<short-name>` for bug fixes). Never commit directly to `main` or `dev`.
+2. **Regression and end-to-end tests after each feature.** When a feature is implemented, run the full regression suite (app and backend unit tests, typecheck, lint) and the end-to-end checks that cover it: the integration test against `schema-test`, the API end-to-end test, and for UI changes the web build with the axe-core audit. A new feature adds tests for itself. A failing or skipped required check means the feature is not done.
+3. **Run Claude's built-in Security Review.** Before a pull request, run `/security-review` on the branch. Fix every finding, or write in the pull request why it does not apply.
+4. **Open a GitHub pull request only after all required checks pass.** The pull request targets `dev`, lists the checks that were run and their results, and links the requirement it implements. `dev` reaches `main` only by a reviewed pull request, and only with the owner's approval.
+
+Related safety rules:
+
+- Preserve `main` and `dev`. Never force-push, rewrite or delete them.
+- Never run tests, migrations or experiments against the Neon `production` branch. Integration tests run only on `schema-test` (the test refuses any other database). Production changes need the owner's explicit approval and a fresh snapshot first.
+- Environments are isolated: Dev uses the Neon `dev` branch and Preview deployments of `dev`; Production uses the Neon `production` branch and Production deployments of `main`. Never reuse a connection string, Neon Auth URL or password across environments (see `docs/ENVIRONMENTS.md`).
+- Keep Vercel Deployment Protection on for non-production deployments. Do not deploy to production without the owner's approval.
 
 ## Branches
 
-- `main` – stable code only. Changes reach it by merging from `dev`.
-- `dev` – ongoing development. New work branches off `dev` and merges back into it.
+- `main` – stable code only. Changes reach it by a reviewed pull request from `dev`.
+- `dev` – ongoing development. New work branches off `dev` and merges back into it by pull request.
 - Never commit directly to `main`.
 
 ## MVP scope (spec section 15)
@@ -63,5 +92,7 @@ Before merging UI changes, run the axe-core audit on the web build (`npx expo ex
 
 ## Secrets
 
-- Never commit keys. API keys (Stitch, OCR, Firebase) come from environment variables, e.g. `STITCH_API_KEY`.
+- Never commit keys. API keys (Stitch, OCR) and the database connection string come from environment variables, e.g. `STITCH_API_KEY`, `DATABASE_URL`. Real values live in Vercel's environment variables or a developer's own terminal session; `.env*` files stay git-ignored (only `.env.example` files are committed).
+- Only public URLs go into `EXPO_PUBLIC_*` variables, because those are baked into the app bundle. Never a database connection string, password or API key.
 - The OCR key must not ship inside the app bundle; call OCR through a small server function.
+- The app connects to the database only through the backend, which uses the restricted `freshloop_app` role. Never use the database owner role in the backend.

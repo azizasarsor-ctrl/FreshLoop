@@ -23,8 +23,8 @@ function ScanHero({ c }: { c: Palette }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t.scanReceipt}
-      accessibilityHint={t.scanReceiptHint}
+      // WCAG 2.5.3 (label in name): the spoken name must contain all the visible text, subtitle included.
+      accessibilityLabel={`${t.scanReceipt} ${t.scanReceiptHint}`}
       onPress={() => router.push('/scan')}
       style={({ pressed }) => ({
         backgroundColor: c.primary, borderRadius: radius.lg, padding: space.lg, flexDirection: 'row',
