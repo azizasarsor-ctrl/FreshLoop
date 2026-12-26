@@ -62,6 +62,17 @@ describe('createJwtAuthenticator', () => {
     await rejects(`Bearer ${await sign(secret, { alg: 'HS256' })}`);
   });
 
+  it('rejects an unsigned alg=none token, with an empty or a dummy signature', async () => {
+    const b64 = (o: object) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const claims = { sub: USER, iss: ORIGIN, aud: ORIGIN, exp: Math.floor(Date.now() / 1000) + 900 };
+    for (const alg of ['none', 'None', 'NONE']) {
+      const head = b64({ alg, typ: 'JWT' });
+      await rejects(`Bearer ${head}.${b64(claims)}.`); // empty signature (what the smoke script sends)
+      await rejects(`Bearer ${head}.${b64(claims)}.AAAA`); // dummy signature
+      await rejects(`Bearer ${head}.${b64(claims)}`); // no signature segment at all
+    }
+  });
+
   it('rejects a token with no subject or a non-uuid subject', async () => {
     await rejects(`Bearer ${await sign(good.privateKey, { sub: '' })}`);
     await rejects(`Bearer ${await sign(good.privateKey, { sub: "1'; drop table households;--" })}`);
