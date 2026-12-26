@@ -15,10 +15,10 @@ Nothing here has been done. Every step that changes production needs the owner's
 | 1 | ~~Snapshot `production` (rollback point)~~ **Done 2026-12-27** as the backup branch `backup-production-pre-002` (the snapshot limit was reached) | Claude | done |
 | 2 | ~~Apply migration `002` to `production` and verify~~ **Done 2026-12-27**, verified identical to `dev` | Claude | done |
 | 3 | Reset `freshloop_app`'s password on the `production` branch (Neon console), copy the pooled string | owner | n/a |
-| 4 | Set Production variables on `freshloop-backend`: `DATABASE_URL` (secret, hidden prompt), `NEON_AUTH_URL` (production auth URL), `ALLOWED_ORIGINS` (the production frontend origin) | owner for `DATABASE_URL`, Claude for the public ones | yes |
-| 5 | Set Production variables on `freshloop-app`: `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_NEON_AUTH_URL` | Claude | yes |
+| 4 | Production variables on `freshloop-backend`: `NEON_AUTH_URL` and `ALLOWED_ORIGINS` **set 2026-12-27**; `DATABASE_URL` (secret, hidden prompt) **still to do** | owner for `DATABASE_URL` | done except `DATABASE_URL` |
+| 5 | Production variables on `freshloop-app`: `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_NEON_AUTH_URL` **set 2026-12-27** | Claude | done |
 | 6 | Deploy the backend to Production from `main`'s code (`vercel deploy --prod` in `backend`) and run the unauthenticated checks | owner or Claude | yes (production deploy) |
-| 7 | Add the production frontend origin to the production Neon Auth trusted origins | Claude | yes (production) |
+| 7 | Production frontend origin added to the production Neon Auth trusted origins **2026-12-27** | Claude | done |
 | 8 | First deployment of `freshloop-app` to Production (`vercel deploy --prod` in `app`). Its first deployment is always a Production deployment | owner or Claude | yes (production deploy) |
 | 9 | Pull request `dev` into `main`, reviewed and merged by the owner. This only moves code; `main` does not deploy by itself | owner | yes (main) |
 | 10 | Run `npm run test:e2e` against the Production URL with a throwaway account, then delete that account and its data | owner, Claude cleans up | yes |

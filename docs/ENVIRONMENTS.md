@@ -51,7 +51,8 @@ Branch-specific Preview values override the general Preview values with the same
 | Vercel project `freshloop-app` (frontend) | **Created and configured, not deployed.** Root Directory `app`, GitHub connected, Ignored Build Step as above, branch `dev` variables `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_NEON_AUTH_URL`. Its first deployment would count as a Production deployment, so it waits for owner approval |
 | Neon Auth on `dev` | Trusts the Dev frontend origin `https://freshloop-app-git-dev-fresh-loop.vercel.app` (and `localhost`) |
 | Migration `002` on production | **Applied 2026-12-27** with the owner's approval, after a backup branch (`backup-production-pre-002`). Verified identical to `dev`: 11 tables, row-level security on all, new columns, `food_items_state` view, 0 rows, restricted `freshloop_app` role unchanged |
-| Production variables and password reset | Not done. Needs owner approval and the owner's secret (section 6) |
+| Production variables | **Public ones set 2026-12-27 (owner-approved):** backend `NEON_AUTH_URL` and `ALLOWED_ORIGINS` (`https://freshloop-app-bice.vercel.app`); frontend `EXPO_PUBLIC_API_URL` (`https://freshloop-backend.vercel.app`) and `EXPO_PUBLIC_NEON_AUTH_URL`. The production Neon Auth trusts the frontend origin. **Missing:** backend `DATABASE_URL` (needs the owner's secret after resetting the `production` `freshloop_app` password) |
+| Frontend first deployment | A Git push first created a Production build that the Ignored Build Step cancelled; later pushes now build as Previews. The Production deployment of either project is still manual (`vercel deploy --prod`) and needs approval |
 | Git connection for automatic deployments | **Connected** for both projects. `main` never auto-deploys (`vercel.json` and the Ignored Build Step) |
 
 ## 4. How branches map to environments on Vercel
