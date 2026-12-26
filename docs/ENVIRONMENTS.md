@@ -50,7 +50,8 @@ Branch-specific Preview values override the general Preview values with the same
 | Dev backend deployment | **Live** as a Preview of branch `dev` (stable URL `freshloop-backend-git-dev-fresh-loop.vercel.app`). Unauthenticated checks pass (9 of 9). The authenticated end-to-end test on Dev has not been run yet |
 | Vercel project `freshloop-app` (frontend) | **Created and configured, not deployed.** Root Directory `app`, GitHub connected, Ignored Build Step as above, branch `dev` variables `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_NEON_AUTH_URL`. Its first deployment would count as a Production deployment, so it waits for owner approval |
 | Neon Auth on `dev` | Trusts the Dev frontend origin `https://freshloop-app-git-dev-fresh-loop.vercel.app` (and `localhost`) |
-| Production variables and migration `002` on production | Not done. Needs owner approval (section 6) |
+| Migration `002` on production | **Applied 2026-12-27** with the owner's approval, after a backup branch (`backup-production-pre-002`). Verified identical to `dev`: 11 tables, row-level security on all, new columns, `food_items_state` view, 0 rows, restricted `freshloop_app` role unchanged |
+| Production variables and password reset | Not done. Needs owner approval and the owner's secret (section 6) |
 | Git connection for automatic deployments | **Connected** for both projects. `main` never auto-deploys (`vercel.json` and the Ignored Build Step) |
 
 ## 4. How branches map to environments on Vercel
@@ -116,7 +117,7 @@ The password of a role copied from another Neon branch is the same as on the par
 
 ## 6. Approvals still needed from the owner
 
-1. Apply migration `002` to the **production** database (rehearsed successfully on `dev`).
+1. ~~Apply migration `002` to the production database~~ (done 2026-12-27).
 2. Reset the `freshloop_app` password on `production` and `dev` and set the Vercel variables.
 3. Create the first (Production) deployment of the frontend and of any new backend release.
 4. Connect the GitHub repository to both Vercel projects.

@@ -12,8 +12,8 @@ Nothing here has been done. Every step that changes production needs the owner's
 
 | # | Step | Who | Needs approval |
 |---|---|---|---|
-| 1 | Snapshot `production` in Neon (rollback point) | Claude | yes (production) |
-| 2 | Apply `backend/db/migrations/002_app_alignment.sql` to `production` in one transaction, then verify: 11 tables, row-level security on all, `food_items_state` view, migration columns, still 0 rows | Claude | yes (production) |
+| 1 | ~~Snapshot `production` (rollback point)~~ **Done 2026-12-27** as the backup branch `backup-production-pre-002` (the snapshot limit was reached) | Claude | done |
+| 2 | ~~Apply migration `002` to `production` and verify~~ **Done 2026-12-27**, verified identical to `dev` | Claude | done |
 | 3 | Reset `freshloop_app`'s password on the `production` branch (Neon console), copy the pooled string | owner | n/a |
 | 4 | Set Production variables on `freshloop-backend`: `DATABASE_URL` (secret, hidden prompt), `NEON_AUTH_URL` (production auth URL), `ALLOWED_ORIGINS` (the production frontend origin) | owner for `DATABASE_URL`, Claude for the public ones | yes |
 | 5 | Set Production variables on `freshloop-app`: `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_NEON_AUTH_URL` | Claude | yes |
