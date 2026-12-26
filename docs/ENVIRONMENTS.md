@@ -46,11 +46,14 @@ Branch-specific Preview values override the general Preview values with the same
 | Neon branches `production`, `schema-test` | Exist |
 | Neon branch `dev` (empty, migration `002` applied, 11 tables, row-level security on all) | **Created and verified** |
 | Neon Auth per branch | Exists for all three, each with its own URL |
-| Vercel project `freshloop-backend` | Exists. Its Preview variables currently point at `schema-test` |
-| Vercel project `freshloop-app` (frontend) | Not created yet |
-| `dev` branch variables for the backend | Needs the `dev` database password (section 5) |
-| Production variables and migration `002` on production | Not done. Needs owner approval (section 6) |
-| Git connection for automatic deployments | Not connected, on purpose (section 4) |
+| Vercel project `freshloop-backend` | Exists. Root Directory `backend`, GitHub connected, Production Branch `main`, Ignored Build Step skips Production builds. Preview variables without a branch point at `schema-test`; branch `dev` has its own `DATABASE_URL` (secret), `NEON_AUTH_URL` and `ALLOWED_ORIGINS` |
+| Dev backend deployment | **Live** as a Preview of branch `dev` (stable URL `freshloop-backend-git-dev-fresh-loop.vercel.app`). Unauthenticated checks pass (9 of 9). The authenticated end-to-end test on Dev has not been run yet |
+| Vercel project `freshloop-app` (frontend) | **Created and configured, not deployed.** Root Directory `app`, GitHub connected, Ignored Build Step as above, branch `dev` variables `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_NEON_AUTH_URL`. Its first deployment would count as a Production deployment, so it waits for owner approval |
+| Neon Auth on `dev` | Trusts the Dev frontend origin `https://freshloop-app-git-dev-fresh-loop.vercel.app` (and `localhost`) |
+| Migration `002` on production | **Applied 2026-12-27** with the owner's approval, after a backup branch (`backup-production-pre-002`). Verified identical to `dev`: 11 tables, row-level security on all, new columns, `food_items_state` view, 0 rows, restricted `freshloop_app` role unchanged |
+| Production variables | **Public ones set 2026-12-27 (owner-approved):** backend `NEON_AUTH_URL` and `ALLOWED_ORIGINS` (`https://freshloop-app-bice.vercel.app`); frontend `EXPO_PUBLIC_API_URL` (`https://freshloop-backend.vercel.app`) and `EXPO_PUBLIC_NEON_AUTH_URL`. The production Neon Auth trusts the frontend origin. **Missing:** backend `DATABASE_URL` (needs the owner's secret after resetting the `production` `freshloop_app` password) |
+| Frontend first deployment | A Git push first created a Production build that the Ignored Build Step cancelled; later pushes now build as Previews. The Production deployment of either project is still manual (`vercel deploy --prod`) and needs approval |
+| Git connection for automatic deployments | **Connected** for both projects. `main` never auto-deploys (`vercel.json` and the Ignored Build Step) |
 
 ## 4. How branches map to environments on Vercel
 
@@ -115,7 +118,7 @@ The password of a role copied from another Neon branch is the same as on the par
 
 ## 6. Approvals still needed from the owner
 
-1. Apply migration `002` to the **production** database (rehearsed successfully on `dev`).
+1. ~~Apply migration `002` to the production database~~ (done 2026-12-27).
 2. Reset the `freshloop_app` password on `production` and `dev` and set the Vercel variables.
 3. Create the first (Production) deployment of the frontend and of any new backend release.
 4. Connect the GitHub repository to both Vercel projects.
