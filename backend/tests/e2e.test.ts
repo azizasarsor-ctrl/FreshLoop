@@ -38,6 +38,19 @@ async function signInAndGetJwt(): Promise<string> {
   return jwt;
 }
 
+/** Fails with the HTTP status and the API's error code (never the body or headers) so a failure is diagnosable. */
+async function expectStatus(res: Response, status: number, what: string): Promise<void> {
+  if (res.status === status) return;
+  const text = await res.text().catch(() => '');
+  let code = '';
+  try {
+    code = (JSON.parse(text) as { error?: { code?: string } }).error?.code ?? '';
+  } catch {
+    code = text.trimStart().startsWith('<') ? 'non-JSON (HTML) response, e.g. a Vercel protection page' : 'non-JSON response';
+  }
+  throw new Error(`${what}: expected HTTP ${status}, got ${res.status}${code ? ` (${code})` : ''}`);
+}
+
 const call = (path: string, token: string | null, init: RequestInit = {}) =>
   fetch(`${api}${path}`, {
     ...init,
@@ -58,7 +71,9 @@ run('API end to end (real sign-in, real database)', () => {
   it('signs in, adds, edits and discards an item, scoped to the caller', async () => {
     const token = await signInAndGetJwt();
 
-    const me = (await (await call('/api/me', token)).json()) as { userId: string; householdId: string };
+    const meRes = await call('/api/me', token);
+    await expectStatus(meRes, 200, 'GET /api/me');
+    const me = (await meRes.json()) as { userId: string; householdId: string };
     expect(me.userId).toMatch(/^[0-9a-f-]{36}$/);
     expect(me.householdId).toMatch(/^[0-9a-f-]{36}$/);
 
@@ -68,15 +83,17 @@ run('API end to end (real sign-in, real database)', () => {
         items: [{ name: `e2e milk ${Date.now()}`, quantity: 2, unit: 'l', expiryDate: '2099-01-01', dateType: 'use_by', dateSource: 'user' }],
       }),
     });
-    expect(created.status).toBe(201);
+    await expectStatus(created, 201, 'POST /api/items');
     const [item] = ((await created.json()) as { items: Array<{ id: string; dateType: string; dateSource: string }> }).items;
     expect(item).toMatchObject({ dateType: 'use_by', dateSource: 'user' });
 
-    const listed = (await (await call('/api/items', token)).json()) as { items: Array<{ id: string }> };
+    const listRes = await call('/api/items', token);
+    await expectStatus(listRes, 200, 'GET /api/items');
+    const listed = (await listRes.json()) as { items: Array<{ id: string }> };
     expect(listed.items.map((i) => i.id)).toContain(item!.id);
 
     const patched = await call(`/api/items/${item!.id}`, token, { method: 'PATCH', body: JSON.stringify({ quantity: 5 }) });
-    expect(patched.status).toBe(200);
+    await expectStatus(patched, 200, 'PATCH /api/items/:id');
     expect(((await patched.json()) as { item: { quantity: number } }).item.quantity).toBe(5);
 
     const bad = await call(`/api/items/${item!.id}`, token, { method: 'PATCH', body: JSON.stringify({ quantity: -1 }) });
@@ -86,7 +103,7 @@ run('API end to end (real sign-in, real database)', () => {
       method: 'POST',
       body: JSON.stringify({ how: 'discarded', reason: 'Moldy' }),
     });
-    expect(removed.status).toBe(200);
+    await expectStatus(removed, 200, 'POST /api/items/:id/remove');
     expect(((await removed.json()) as { item: { removed: string; discardReason: string } }).item).toMatchObject({
       removed: 'discarded',
       discardReason: 'Moldy',
@@ -99,6 +116,6 @@ run('API end to end (real sign-in, real database)', () => {
     expect(editAfter.status).toBe(409); // a removed item cannot be edited
 
     const settings = await call('/api/settings', token);
-    expect(settings.status).toBe(200);
+    await expectStatus(settings, 200, 'GET /api/settings');
   });
 });
