@@ -22,6 +22,12 @@ Results of the checks run for pull request #3 (draft, into `dev`). All database 
 | 2026-12-27 | Dev backend deployment | Vercel Preview of branch `dev` | built and READY; Preview, not Production |
 | 2026-12-27 | Unauthenticated API checks (9): health 200; items, me and settings without a token 401; garbage token 401; forged HS256 token 401; `alg=none` token refused (403 from Vercel's firewall); DELETE 405; OPTIONS from an unlisted origin 403 | Dev Preview, through `vercel curl` | 9 of 9 pass; no CORS header and no internals in error responses |
 
+| 2026-12-27 | `npm run test:e2e` (real sign-in, JWT, HTTP API, database) | Dev backend Preview of branch `dev` with its bypass header, Neon `dev` | 2 of 2 pass, 18.26 s; this also confirms the Dev `DATABASE_URL` points at the `dev` database and the Dev auth issues tokens the Dev API accepts |
+
+### Cleanup after the Dev end-to-end run (2026-12-27)
+- The temporary test account on the `dev` Neon Auth was deleted, together with its household and item (the schema refuses to remove the last owner of a household, so the household went first). Afterwards the `dev` database and its auth hold 0 users, 0 sessions, 0 accounts, 0 households and 0 items.
+- The Vercel Protection Bypass secret used for the run was revoked; a new one replaced it. Vercel requires one bypass secret to be exposed to deployments as an environment variable, so the new secret was made that one first and the old one revoked afterwards. Deployment Protection stayed on throughout.
+
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
