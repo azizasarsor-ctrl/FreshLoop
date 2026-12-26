@@ -71,7 +71,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   });
   // Always the latest state, so an edit can remember what to restore if the server says no.
   const latest = useRef(s);
-  latest.current = s;
+  useEffect(() => {
+    latest.current = s;
+  });
 
   useEffect(() => {
     AsyncStorage.getItem(KEY)
