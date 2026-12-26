@@ -3,8 +3,9 @@
  * permission on Windows) is not required. For local testing only; production runs on Vercel.
  *
  *   DATABASE_URL and NEON_AUTH_URL come from the environment (never from a file in the repo).
- *   npm run dev            -> http://0.0.0.0:3000  (reachable from a phone on the same Wi-Fi)
- *   PORT=4000 npm run dev  -> another port
+ *   npm run dev                -> http://127.0.0.1:3000  (this computer only)
+ *   HOST=0.0.0.0 npm run dev   -> reachable from a phone on the same Wi-Fi (trusted networks only)
+ *   PORT=4000 npm run dev      -> another port
  *
  * Logging is limited to "METHOD /path -> status". Headers, tokens and bodies are never logged.
  */
@@ -110,8 +111,10 @@ const server = createServer(async (req, res) => {
 });
 
 const port = Number(process.env.PORT ?? 3000);
-server.listen(port, '0.0.0.0', () => {
+// Loopback only by default, so the API is not exposed to the local network. HOST=0.0.0.0 opts in (phone testing).
+const host = process.env.HOST ?? '127.0.0.1';
+server.listen(port, host, () => {
   const configured = Boolean(process.env.DATABASE_URL && process.env.NEON_AUTH_URL);
-  console.log(`FreshLoop dev API listening on http://0.0.0.0:${port}`);
+  console.log(`FreshLoop dev API listening on http://${host}:${port}`);
   console.log(configured ? 'DATABASE_URL and NEON_AUTH_URL are set.' : 'WARNING: DATABASE_URL / NEON_AUTH_URL are not set; data routes will return 500.');
 });
