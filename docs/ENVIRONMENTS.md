@@ -46,11 +46,12 @@ Branch-specific Preview values override the general Preview values with the same
 | Neon branches `production`, `schema-test` | Exist |
 | Neon branch `dev` (empty, migration `002` applied, 11 tables, row-level security on all) | **Created and verified** |
 | Neon Auth per branch | Exists for all three, each with its own URL |
-| Vercel project `freshloop-backend` | Exists. Its Preview variables currently point at `schema-test` |
-| Vercel project `freshloop-app` (frontend) | Not created yet |
-| `dev` branch variables for the backend | Needs the `dev` database password (section 5) |
+| Vercel project `freshloop-backend` | Exists. Root Directory `backend`, GitHub connected, Production Branch `main`, Ignored Build Step skips Production builds. Preview variables without a branch point at `schema-test`; branch `dev` has its own `DATABASE_URL` (secret), `NEON_AUTH_URL` and `ALLOWED_ORIGINS` |
+| Dev backend deployment | **Live** as a Preview of branch `dev` (stable URL `freshloop-backend-git-dev-fresh-loop.vercel.app`). Unauthenticated checks pass (9 of 9). The authenticated end-to-end test on Dev has not been run yet |
+| Vercel project `freshloop-app` (frontend) | **Created and configured, not deployed.** Root Directory `app`, GitHub connected, Ignored Build Step as above, branch `dev` variables `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_NEON_AUTH_URL`. Its first deployment would count as a Production deployment, so it waits for owner approval |
+| Neon Auth on `dev` | Trusts the Dev frontend origin `https://freshloop-app-git-dev-fresh-loop.vercel.app` (and `localhost`) |
 | Production variables and migration `002` on production | Not done. Needs owner approval (section 6) |
-| Git connection for automatic deployments | Not connected, on purpose (section 4) |
+| Git connection for automatic deployments | **Connected** for both projects. `main` never auto-deploys (`vercel.json` and the Ignored Build Step) |
 
 ## 4. How branches map to environments on Vercel
 

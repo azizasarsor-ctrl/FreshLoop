@@ -14,6 +14,14 @@ Results of the checks run for pull request #3 (draft, into `dev`). All database 
 | 2026-12-26 | Web build with axe-core (WCAG 2.0/2.1/2.2 A and AA): login, home, inventory, agent, settings | static web build | 0 violations except one axe false positive on the home scan button (axe joins its title and subtitle without a space); contrast is covered by the unit test |
 | 2026-12-27 | `npm run test:e2e` (real sign-in, JWT, HTTP API, database) | protected Vercel Preview with its bypass header, `schema-test` | 2 of 2 pass, with `--testTimeout=60000` |
 
+## Dev environment (after PR #3 was merged into `dev`)
+
+| Date | Check | Where it ran | Result |
+|---|---|---|---|
+| 2026-12-27 | Neon `dev` branch state (read-only) | Neon `dev` | 11 tables, row-level security on all 11, migration `002` applied, restricted `freshloop_app` role, no data, marker `freshloop:dev` |
+| 2026-12-27 | Dev backend deployment | Vercel Preview of branch `dev` | built and READY; Preview, not Production |
+| 2026-12-27 | Unauthenticated API checks (9): health 200; items, me and settings without a token 401; garbage token 401; forged HS256 token 401; `alg=none` token refused (403 from Vercel's firewall); DELETE 405; OPTIONS from an unlisted origin 403 | Dev Preview, through `vercel curl` | 9 of 9 pass; no CORS header and no internals in error responses |
+
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
