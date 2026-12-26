@@ -1,17 +1,26 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ParsedLine } from '@/domain/receiptParser';
 import type { Item } from '@/domain/types';
 import type { Lang } from '@/i18n';
+import { ApiError, type NewItem } from '@/services/api';
+import { backend } from '@/services/backend';
+import { AuthError, type AuthErrorKind } from '@/services/neonAuth';
 import { syncReminders } from '@/services/notifications';
 
 /**
- * App state, persisted on the device. This is the MVP's local data layer;
- * a Firebase-backed version will replace the storage calls, not the API below.
+ * App state, persisted on the device.
+ *
+ * Two modes, chosen by configuration (see config/backend.ts):
+ *  - local (default): everything lives on the device, exactly as in the first MVP.
+ *  - backend: the account is a Neon Auth account and items/settings live in Neon through the Vercel API.
+ *    The device keeps a cache, edits are applied immediately and rolled back with a visible error if the
+ *    server refuses them, and a new item is shown only once the server has saved it.
  */
 export interface Profile { email: string }
 export interface Settings { notifications: boolean; lang: Lang }
+export type AuthResult = { ok: true } | { ok: false; error: AuthErrorKind };
 
 interface State {
   ready: boolean;
@@ -20,16 +29,25 @@ interface State {
   settings: Settings;
   /** Lines recognized from a receipt, waiting for the user's review. */
   draft: ParsedLine[];
+  /** Set when the server could not be reached or refused a change; shown as a dismissible banner. */
+  syncError: 'failed' | null;
 }
 
 interface Api extends State {
-  signIn(email: string): void;
+  /** True when items and the account live on the server. */
+  backend: boolean;
+  /** Sign in or create an account. In local mode this just stores the email on the device. */
+  authenticate(mode: 'login' | 'register', email: string, password: string): Promise<AuthResult>;
   signOut(): void;
-  addItems(items: Omit<Item, 'id' | 'addedAt'>[]): void;
+  /** Resolves true once the items are saved. In backend mode that means saved on the server. */
+  addItems(items: Omit<Item, 'id' | 'addedAt'>[]): Promise<boolean>;
   updateItem(id: string, patch: Partial<Item>): void;
   removeItem(id: string, how: 'consumed' | 'discarded', reason?: string): void;
   setSettings(patch: Partial<Settings>): void;
   setDraft(lines: ParsedLine[]): void;
+  clearSyncError(): void;
+  /** Re-reads items and settings from the server (no-op in local mode). */
+  refresh(): Promise<void>;
 }
 
 const KEY = 'freshloop:v1';
@@ -37,16 +55,29 @@ const Ctx = createContext<Api | null>(null);
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** An item that is still in the inventory and can be uploaded when a local account moves to the server. */
+function toNewItem(i: Item): NewItem {
+  const n: NewItem = { name: i.name, quantity: i.quantity, dateType: i.dateType, dateSource: i.dateSource };
+  if (i.unit !== undefined) n.unit = i.unit;
+  if (i.price !== undefined) n.price = i.price;
+  if (i.expiryDate !== undefined) n.expiryDate = i.expiryDate;
+  if (i.receiptId !== undefined) n.receiptId = i.receiptId;
+  return n;
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [s, set] = useState<State>({
-    ready: false, profile: null, items: [], settings: { notifications: true, lang: 'he' }, draft: [],
+    ready: false, profile: null, items: [], settings: { notifications: true, lang: 'he' }, draft: [], syncError: null,
   });
+  // Always the latest state, so an edit can remember what to restore if the server says no.
+  const latest = useRef(s);
+  latest.current = s;
 
   useEffect(() => {
     AsyncStorage.getItem(KEY)
       .then((raw) => {
         const saved = raw ? JSON.parse(raw) : {};
-        set((p) => ({ ...p, ...saved, draft: [], ready: true }));
+        set((p) => ({ ...p, ...saved, draft: [], syncError: null, ready: true }));
       })
       .catch(() => set((p) => ({ ...p, ready: true })));
   }, []);
@@ -67,19 +98,128 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  /** A refused session ends the sign-in; anything else becomes a visible, dismissible error. */
+  const onSyncError = useCallback((e: unknown, visible = true) => {
+    if (e instanceof ApiError && e.status === 401) {
+      set((p) => ({ ...p, profile: null, items: [], draft: [] }));
+    } else if (visible) {
+      set((p) => ({ ...p, syncError: 'failed' }));
+    }
+  }, []);
+
+  const refresh = useCallback(async () => {
+    if (!backend) return;
+    try {
+      const [remote, remoteSettings] = await Promise.all([backend.api.listItems(), backend.api.getSettings()]);
+      set((p) => ({
+        ...p, items: remote, syncError: null,
+        settings: { ...p.settings, notifications: remoteSettings.notifications },
+      }));
+    } catch (e) {
+      onSyncError(e);
+    }
+  }, [onSyncError]);
+
+  // Once, after the saved state has loaded: bring a signed-in device up to date with the server.
+  useEffect(() => {
+    if (ready && backend && latest.current.profile) void refresh();
+  }, [ready, refresh]);
+
   const api = useMemo<Api>(() => ({
     ...s,
-    signIn: (email) => set((p) => ({ ...p, profile: { email } })),
-    signOut: () => set((p) => ({ ...p, profile: null })),
-    addItems: (list) =>
-      patchItems((all) => [...list.map((i) => ({ ...i, id: uid(), addedAt: today() })), ...all]),
-    updateItem: (id, patch) => patchItems((all) => all.map((i) => (i.id === id ? { ...i, ...patch } : i))),
-    removeItem: (id, how, reason) =>
+    backend: backend !== null,
+
+    authenticate: async (mode, email, password) => {
+      const address = email.trim().toLowerCase();
+      if (!backend) {
+        set((p) => ({ ...p, profile: { email: address } }));
+        return { ok: true };
+      }
+      try {
+        if (mode === 'register') await backend.auth.signUp(address, password);
+        else await backend.auth.signIn(address, password);
+      } catch (e) {
+        return { ok: false, error: e instanceof AuthError ? e.kind : 'unknown' };
+      }
+      // Signed in. A device that used the app before the backend existed uploads its items once, into an empty account.
+      try {
+        let remote = await backend.api.listItems();
+        const local = latest.current.items.filter((i) => !i.removed);
+        if (remote.length === 0 && local.length > 0) {
+          await backend.api.createItems(local.map(toNewItem));
+          remote = await backend.api.listItems();
+        }
+        const remoteSettings = await backend.api.getSettings();
+        set((p) => ({
+          ...p, profile: { email: address }, items: remote, syncError: null,
+          settings: { ...p.settings, notifications: remoteSettings.notifications },
+        }));
+      } catch {
+        set((p) => ({ ...p, profile: { email: address }, syncError: 'failed' }));
+      }
+      return { ok: true };
+    },
+
+    signOut: () => {
+      if (backend) {
+        void backend.auth.signOut();
+        // Another person may sign in next on this device, so nothing of the old account stays behind.
+        set((p) => ({ ...p, profile: null, items: [], draft: [], syncError: null }));
+      } else {
+        set((p) => ({ ...p, profile: null }));
+      }
+    },
+
+    addItems: async (list) => {
+      if (!backend) {
+        patchItems((all) => [...list.map((i) => ({ ...i, id: uid(), addedAt: today() })), ...all]);
+        return true;
+      }
+      try {
+        const created = await backend.api.createItems(list);
+        patchItems((all) => [...created, ...all]);
+        return true;
+      } catch (e) {
+        onSyncError(e, false); // the calling screen shows its own error
+        return false;
+      }
+    },
+
+    updateItem: (id, patch) => {
+      const before = latest.current.items.find((i) => i.id === id);
+      patchItems((all) => all.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+      if (!backend || !before) return;
+      backend.api.patchItem(id, patch).catch((e) => {
+        patchItems((all) => all.map((i) => (i.id === id ? before : i)));
+        onSyncError(e);
+      });
+    },
+
+    removeItem: (id, how, reason) => {
+      const before = latest.current.items.find((i) => i.id === id);
       patchItems((all) =>
-        all.map((i) => (i.id === id ? { ...i, removed: how, discardReason: reason, removedAt: today() } : i))),
-    setSettings: (patch) => set((p) => ({ ...p, settings: { ...p.settings, ...patch } })),
+        all.map((i) => (i.id === id ? { ...i, removed: how, discardReason: reason, removedAt: today() } : i)));
+      if (!backend || !before) return;
+      backend.api.removeItem(id, how, reason).catch((e) => {
+        patchItems((all) => all.map((i) => (i.id === id ? before : i)));
+        onSyncError(e);
+      });
+    },
+
+    setSettings: (patch) => {
+      const previous = latest.current.settings;
+      set((p) => ({ ...p, settings: { ...p.settings, ...patch } }));
+      if (!backend || patch.notifications === undefined) return;
+      backend.api.putSettings(patch.notifications).catch((e) => {
+        set((p) => ({ ...p, settings: { ...p.settings, notifications: previous.notifications } }));
+        onSyncError(e);
+      });
+    },
+
     setDraft: (draft) => set((p) => ({ ...p, draft })),
-  }), [s, patchItems]);
+    clearSyncError: () => set((p) => ({ ...p, syncError: null })),
+    refresh,
+  }), [s, patchItems, onSyncError, refresh]);
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

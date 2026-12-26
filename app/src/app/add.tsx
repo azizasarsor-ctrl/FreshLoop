@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { useStore } from '@/data/store';
 import type { DateType } from '@/domain/types';
 import { t } from '@/i18n';
+import { announce } from '@/ui/a11y';
 import { Button, Card, Field, Notice, Row, Screen, Segmented, Stepper, T } from '@/ui/components';
 import { DateField } from '@/ui/DateField';
 import { space } from '@/ui/theme';
@@ -18,19 +19,35 @@ export default function Add() {
   const [dateType, setDateType] = useState<DateType>('use_by');
   const [price, setPrice] = useState('');
   const [tried, setTried] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     setTried(true);
+    setFailed(false);
     if (!name.trim()) return;
-    addItems([{
+    setSaving(true);
+    const saved = await addItems([{
       name: name.trim(), quantity, unit, expiryDate, dateType, dateSource: 'user',
       price: price ? Number(price.replace(',', '.')) || undefined : undefined,
     }]);
-    router.back();
+    setSaving(false);
+    if (saved) router.back();
+    else { setFailed(true); announce(t.saveFailed); }
   };
 
   return (
-    <Screen edges={['bottom']} footer={<Button size="lg" icon="add-circle" label={t.addCta} onPress={save} />}>
+    <Screen edges={['bottom']} footer={
+      <View style={{ gap: space.sm }}>
+        {failed ? (
+          <View accessibilityLiveRegion="polite" accessibilityRole="alert">
+            <Notice tone="danger" text={t.saveFailed} />
+          </View>
+        ) : null}
+        <Button size="lg" icon="add-circle" label={t.addCta} onPress={save} loading={saving} disabled={saving} />
+      </View>
+    }>
       <Card>
         <Field
           label={t.name} value={name} onChangeText={setName} autoFocus

@@ -1,9 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
+import { View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { t } from '@/i18n';
+import { SyncBanner } from '@/ui/SyncBanner';
 import { useColors } from '@/ui/theme';
 
 export default function TabsLayout() {
@@ -12,6 +14,8 @@ export default function TabsLayout() {
   if (ready && !profile) return <Redirect href="/login" />;
 
   return (
+    <View style={{ flex: 1 }}>
+    <SyncBanner />
     <Tabs
       screenOptions={{
         headerShown: false,
@@ -37,5 +41,6 @@ export default function TabsLayout() {
         options={{ title: t.tabSettings, tabBarIcon: ({ color, size }) => <Ionicons name="settings-sharp" size={size} color={color as string} /> }}
       />
     </Tabs>
+    </View>
   );
 }
