@@ -119,6 +119,25 @@ Tested by hand, in a browser on a desktop and in Safari on an iPhone (the web ap
 - Screen readers (VoiceOver, TalkBack) and the built-in `/security-review`.
 
 **Cleanup:** the owner's test account `phone-test@example.com`, its household and its 2 items were deleted from the `production` database, and nothing else was touched. Afterwards `production` holds 0 users, sessions, accounts, households, members, items, reminders, preferences and invites, and the 7 default waste reasons.
+## Automated checks and security review (2026-12-27, on `dev` at `74e8176`)
+Details and the proposed fixes are in [`SECURITY.md`](SECURITY.md). Nothing was changed in Production.
+
+| Check | Result |
+|---|---|
+| App: typecheck, lint, 104 tests | pass |
+| Backend: typecheck, unit tests | pass |
+| API end-to-end test against the Dev backend and the Dev database (temporary account, bypass secret read in-process and never printed) | 2 of 2 pass |
+| `npm audit`, production dependencies | backend 0; app 3 moderate in build tooling (not shipped; the suggested fix is a downgrade, so not applied) |
+| Secret scan of all added lines in all branches | 0 matches |
+| Dev auth: 15 rapid wrong sign-ins | 5 x 401, then 10 x 429 (throttled) |
+| Dev auth: 8 rapid sign-ups of different addresses | 8 x 200 (not throttled) |
+| Dev auth: 1-character password | 400 (rejected) |
+| Vercel firewall rules on the Production backend | none (config not found) |
+
+**Cleanup:** the 9 temporary accounts on `dev` (1 end-to-end account and 8 from the sign-up burst) and the one household were deleted. `dev` holds 0 users, sessions, accounts, households, members, items, reminders and preferences, and the 7 default waste reasons. `production` was not written to and still holds 0 users, households and items.
+
+**Not run:** the built-in `/security-review` (the app's shell has no `git` on its PATH), so a manual review was done instead.
+
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
@@ -126,7 +145,7 @@ Tested by hand, in a browser on a desktop and in Safari on an iPhone (the web ap
 
 ## Not yet covered
 - The built-in Security Review (the app's shell could not see Git; a manual review was done instead, see the PR).
-- VoiceOver or TalkBack, and the native app on a physical device (the web app was tried on an iPhone).
+- **Native iOS (and Android) app on a physical device, and VoiceOver or TalkBack: deferred by the owner and untested.** The web app was tried on an iPhone in Safari.
 - Editing and deleting an item through the UI, and signing out then signing up as a second person on one device.
 - The PR #8 fixes are in the live Production frontend (redeployed 2026-12-27) but have not been exercised by hand there yet.
 - (Done since the first version of this list: the Dev and Production deployments and migration `002` on production; see above.)

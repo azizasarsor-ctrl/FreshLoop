@@ -29,10 +29,11 @@ Order note: the deployments were made after step 9, from the code in `main`.
 ## Remaining (owner)
 - ~~Release the fixes from PR #8 (sign-out race, HTTPS rule) to Production~~ **Done 2026-12-27:** PR #9 was merged into `main` as `fe68060` and the frontend was redeployed from it with `vercel deploy --prod` from the repository root (deployment `freshloop-2atu37x8l`). The backend needed no redeploy.
 - Optional re-test of the account flows on the new frontend build: registration and login, signing out then signing up as a second person on one device, editing and deleting an item. Use fake addresses, and delete the test accounts and their data afterwards.
-- Decide about the open sign-up and the missing rate limit, now that Production is public: for example turn on email verification, or add a rate limit, or accept both for the academic MVP.
+- Decide on the minimum security fixes proposed in [`SECURITY.md`](SECURITY.md) (reviewed 2026-12-27): (1) one Vercel Firewall rate-limit rule on `/api/*`, (2) four security headers on the frontend, (3) accept the open sign-up and the unthrottled sign-up for the academic MVP (email verification needs a code-entry screen in the app first), (4) turn off "Allow localhost" on the Production auth after the last Production test. Each Production change needs the owner's approval.
 - Optional: a custom domain. It is no longer needed for access.
-- Run the built-in `/security-review` after restarting the Claude app, a phone test, and VoiceOver or TalkBack.
-- Optional: delete the backup branch `backup-production-pre-002` once the release is accepted.
+- Run the built-in `/security-review` after fully quitting the Claude app from the tray and reopening it.
+- **Deferred and untested:** the native iOS app on a physical device, and VoiceOver or TalkBack. They are documented as untested in `TEST-RESULTS.md` and `SECURITY.md`.
+- The backup branch `backup-production-pre-002` is kept (owner's decision, 2026-12-27).
 
 ## Rollback
 - Database: restore the snapshot from step 1.
