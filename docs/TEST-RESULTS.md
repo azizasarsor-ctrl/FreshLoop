@@ -138,6 +138,15 @@ Details and the proposed fixes are in [`SECURITY.md`](SECURITY.md). Nothing was 
 
 **Not run:** the built-in `/security-review` (the app's shell has no `git` on its PATH), so a manual review was done instead.
 
+### Frontend security headers (branch `fix/frontend-security-headers`, draft PR #13)
+| Check | Result |
+|---|---|
+| App typecheck, lint, 109 tests (5 new, pinning the header values), web build | pass |
+| Preview deployment of the branch, fetched through the CLI login: `/` and an unknown path | both 200 with `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` and the `Permissions-Policy` (camera and microphone for the app's own origin only; geolocation, payment and usb denied) |
+| Live Production frontend (`fe68060`) | unchanged: it still sends none of these headers |
+
+Not deployed to Production. Reaching it needs a merge into `dev`, a reviewed `dev` into `main` pull request, and a frontend redeploy, each with the owner's approval.
+
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
