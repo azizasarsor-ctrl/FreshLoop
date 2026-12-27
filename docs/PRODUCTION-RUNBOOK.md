@@ -6,7 +6,8 @@ Steps marked done were done with the owner's approval. Both Production deploymen
 - Production database: Neon branch `production`. It has migrations `001` and `002` (applied 2026-12-27, schema identical to `dev` and `schema-test`) and no data or users. Its `freshloop_app` password was reset by the owner and stored only as the Production `DATABASE_URL` in Vercel.
 - Production auth: its own Neon Auth instance (`ep-purple-recipe...`), separate from Dev and `schema-test`.
 - Vercel: `freshloop-backend` (domain `freshloop-backend.vercel.app`) and `freshloop-app` (domain `freshloop-app-bice.vercel.app`). `main` never auto-deploys (`vercel.json` plus the Ignored Build Step), so each Production deployment is made by hand.
-- **Deployment Protection is set to "all except custom domains", so even the Production `*.vercel.app` URLs ask for a Vercel login.** A phone or a visitor's browser cannot pass that, so the Production app is reachable by real users only through a **custom domain** or after the owner changes the protection setting. This is the owner's decision; this runbook does not change it.
+- **The Production addresses are public.** Deployment Protection is set to "all except custom domains", and in practice it protects the immutable deployment URLs and every Dev and Preview URL (they redirect to a Vercel login) but **not** the project's Production aliases: `freshloop-app-bice.vercel.app` and `freshloop-backend.vercel.app` answer 200 to anyone, checked on 2026-12-27 from a plain request without a login. A phone or browser can use the Production app without a custom domain. (An earlier version of this page said the opposite; that was wrong.) What protects the data is the Neon Auth token required on every data route and the row-level security, not the Vercel wall.
+- **Because Production is public:** sign-up is open and email verification is off, so anyone can create an account, and the API has no rate limiting. Both are accepted for the academic MVP and are listed under Remaining.
 
 ## Steps
 
@@ -26,7 +27,9 @@ Steps marked done were done with the owner's approval. Both Production deploymen
 Order note: the deployments were made after step 9, from the code in `main`.
 
 ## Remaining (owner)
-- Decide how real users reach Production: a custom domain, or a change to Deployment Protection. Until then the Production URLs ask for a Vercel login.
+- Release the fixes from PR #8 (sign-out race, HTTPS rule) to Production: merge PR #9 into `main`, then redeploy the frontend with `vercel deploy --prod` from the repository root. The live frontend was built from `fb239f5` and does not have them. The backend needs no redeploy.
+- Decide about the open sign-up and the missing rate limit, now that Production is public: for example turn on email verification, or add a rate limit, or accept both for the academic MVP.
+- Optional: a custom domain. It is no longer needed for access.
 - Run the built-in `/security-review` after restarting the Claude app, a phone test, and VoiceOver or TalkBack.
 - Optional: delete the backup branch `backup-production-pre-002` once the release is accepted.
 
