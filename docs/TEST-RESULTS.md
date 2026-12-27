@@ -52,10 +52,60 @@ The built-in `/security-review` could not start (the app's shell has no `git` on
 - **Input validation** (`backend/lib/schemas.ts`): strict zod schemas with length, range and calendar-date limits and at most 100 items per request. No finding.
 - **CORS and errors** (`backend/lib/vercel.ts`, `handler.ts`): origins come from an allow-list, no credentials header, unlisted origins get 403 on preflight; error bodies hold only a code and a generic message; responses are `no-store`. No finding.
 - **App sign-in client** (`app/src/services/neonAuth.ts`): the password and a long-lived token are never stored by the app; the short-lived token is kept in memory only. No finding.
-- **Open items (accepted for the academic MVP):** there is no API rate limiting; Vercel Deployment Protection is the only throttle in front of the API.
+- **Open items (accepted for the academic MVP):** there is no API rate limiting. The Production addresses are public (see the Production section), so nothing throttles the Production API; only Dev and Preview URLs sit behind the Vercel login. Sign-up is open and email verification is off.
+
+### Fixes from the by-hand review of the app code (branch `fix/sign-out-race-and-https`)
+Two findings from reading `app/src/services/api.ts`, `app/src/data/store.tsx` and `app/src/config/backend.ts`:
+- **Late answer after sign-out (low to medium).** A server answer that arrived after sign-out could put the previous person's items back on the device, and the next sign-up on that device could upload them into its empty account. Fixed with a session counter (`app/src/data/session.ts`): every sign-in, sign-out and ended session moves it on, and answers from an earlier session are dropped, including failed-edit rollbacks. Local items are now uploaded at a first sign-in only when they were stored before the app used a backend, and the storage records that with a `mode` field. A device account from before the backend is signed out and offered its items once.
+- **Plain-http API address (low).** `app/src/config/urlPolicy.ts` now decides which addresses may receive a token: https always, plain http only for localhost, and for private LAN addresses in development builds only. An address with a user name or password is never accepted. An address that fails the rule is ignored and the app stays in on-device mode, with a console warning that does not repeat the value. Note for developers: a LAN address such as `http://192.168.x.x:3000` still works in development (Expo Go) and is ignored in a production build.
+- **Tests:** 14 new unit tests (`urlPolicy.test.ts`, `session.test.ts`); app 104 of 104 pass, typecheck clean, lint 0 errors (the same 16 warnings as before), backend typecheck clean and 38 tests pass, web export builds with https URLs and with a plain-http URL. The store itself has no component test, because no React renderer is installed; the logic that decides the behaviour lives in the two small modules that are tested.
 
 ### Cleanup after the second Dev end-to-end run (2026-12-27)
 The temporary Dev account, its household and its item were deleted, and afterwards the `dev` database and its auth hold 0 users, 0 sessions, 0 accounts, 0 households and 0 items.
+
+## Production deployment (2026-12-27, owner-approved)
+
+Both Production deployments were made from `main` at the merge commit `fb239f5` with `vercel deploy --prod`, run from the repository root because both Vercel projects have a Root Directory. Deployment Protection stayed on; it covers the immutable deployment URLs and every Dev and Preview URL, but not the Production aliases, which are public.
+
+| Check | Result |
+|---|---|
+| Backend Production deployment (`freshloop-backend.vercel.app`) | READY; replaces the old dead Production deployment built from `ab3a962` |
+| 8 unauthenticated checks through the Vercel CLI login | 8 of 8 pass: health 200, items, me and settings without a token 401, garbage token 401, forged HS256 token 401, `alg=none` blocked by Vercel's firewall (403), unsupported method 405 |
+| `npm run test:e2e` against the Production backend, Production auth and Neon `production` | 2 of 2 pass; this proves the Production `DATABASE_URL` and the Production auth work together |
+| `scripts/preview-checks.ps1` (11 checks) against the Production backend | 11 of 11 pass |
+| Frontend Production deployment (`freshloop-app-bice.vercel.app`) | READY, from `main` `fb239f5`; serves the app and falls back to `index.html` on unknown paths |
+| Frontend bundle inspection | It points at the production API and the production auth, contains no Dev or `schema-test` hosts and no localhost or LAN address, and holds no connection string, token or private key |
+
+### Cleanup after the Production end-to-end run
+The throwaway account on the production auth, its household and its item were deleted. Afterwards `production` holds 0 users, sessions, accounts, households, members, items and reminders, and the 7 default waste reasons.
+
+### Who can reach Production (checked 2026-12-27, plain requests without a Vercel login)
+| Address | Result |
+|---|---|
+| `https://freshloop-app-bice.vercel.app` (Production frontend alias) | 200, public |
+| `https://freshloop-backend.vercel.app/api/health` (Production API alias) | 200, public |
+| Immutable deployment URLs, the Dev backend alias and every Preview | 302 to a Vercel login, protected |
+
+An earlier version of these docs said the Production `*.vercel.app` URLs asked for a Vercel login; that was wrong and is corrected here, in `ENVIRONMENTS.md` and in `PRODUCTION-RUNBOOK.md`. The data is protected by the Neon Auth token on every data route and by row-level security. The live frontend bundle points at the Production API and the Production auth only; its CORS allows only its own origin (204; an unlisted origin gets 403); a data route without a token returns 401.
+
+### Manual test of the live Production site (2026-12-27, owner)
+Tested by hand, in a browser on a desktop and in Safari on an iPhone (the web app, not the native app), with the account `phone-test@example.com`:
+
+| Manual check | Result |
+|---|---|
+| Registration | passed |
+| Login | passed |
+| Adding a product | passed |
+| Synchronization between the desktop and the iPhone | passed |
+
+**Not manually tested** (so not claimed as passing):
+- Editing an item through the UI.
+- Deleting (consuming or discarding) an item through the UI.
+- The native iOS app (Expo Go or a development build). The iPhone check above was the web app in Safari. The iPhone-hotspot setup for a native run was prepared but the native run was not done.
+- Signing out, then signing up as a second person on the same device, and signing back in as the first. It was not reported, so it is not claimed. The Production frontend also does not yet have the sign-out fix from PR #8.
+- Screen readers (VoiceOver, TalkBack) and the built-in `/security-review`.
+
+**Cleanup:** the owner's test account `phone-test@example.com`, its household and its 2 items were deleted from the `production` database, and nothing else was touched. Afterwards `production` holds 0 users, sessions, accounts, households, members, items, reminders, preferences and invites, and the 7 default waste reasons.
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
@@ -63,5 +113,7 @@ The temporary Dev account, its household and its item were deleted, and afterwar
 
 ## Not yet covered
 - The built-in Security Review (the app's shell could not see Git; a manual review was done instead, see the PR).
-- VoiceOver or TalkBack, and the app on a physical device.
-- Dev and Production deployments, and migration `002` on production.
+- VoiceOver or TalkBack, and the native app on a physical device (the web app was tried on an iPhone).
+- Editing and deleting an item through the UI, and signing out then signing up as a second person on one device.
+- The PR #8 fixes in Production: the live frontend is built from `fb239f5` and does not have them yet.
+- (Done since the first version of this list: the Dev and Production deployments and migration `002` on production; see above.)
