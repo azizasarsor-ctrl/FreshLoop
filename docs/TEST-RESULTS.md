@@ -52,7 +52,7 @@ The built-in `/security-review` could not start (the app's shell has no `git` on
 - **Input validation** (`backend/lib/schemas.ts`): strict zod schemas with length, range and calendar-date limits and at most 100 items per request. No finding.
 - **CORS and errors** (`backend/lib/vercel.ts`, `handler.ts`): origins come from an allow-list, no credentials header, unlisted origins get 403 on preflight; error bodies hold only a code and a generic message; responses are `no-store`. No finding.
 - **App sign-in client** (`app/src/services/neonAuth.ts`): the password and a long-lived token are never stored by the app; the short-lived token is kept in memory only. No finding.
-- **Open items (accepted for the academic MVP):** there is no API rate limiting. The Production addresses are public (see the Production section), so nothing throttles the Production API; only Dev and Preview URLs sit behind the Vercel login. Sign-up is open and email verification is off.
+- **Open items (accepted for the academic MVP):** the Production API is limited only by one Vercel Firewall rule (100 requests per minute per IP on `/api/`, added 2026-12-27); there is no per-user limit. The Production addresses are public (see the Production section); only Dev and Preview URLs sit behind the Vercel login. Sign-up is open and email verification is off.
 
 ### Fixes from the by-hand review of the app code (branch `fix/sign-out-race-and-https`)
 Two findings from reading `app/src/services/api.ts`, `app/src/data/store.tsx` and `app/src/config/backend.ts`:
@@ -132,7 +132,7 @@ Details and the proposed fixes are in [`SECURITY.md`](SECURITY.md). Nothing was 
 | Dev auth: 15 rapid wrong sign-ins | 5 x 401, then 10 x 429 (throttled) |
 | Dev auth: 8 rapid sign-ups of different addresses | 8 x 200 (not throttled) |
 | Dev auth: 1-character password | 400 (rejected) |
-| Vercel firewall rules on the Production backend | none (config not found) |
+| Vercel firewall rules on the Production backend | none at that time (config not found); the rate-limit rule was added later the same day, see below |
 
 **Cleanup:** the 9 temporary accounts on `dev` (1 end-to-end account and 8 from the sign-up burst) and the one household were deleted. `dev` holds 0 users, sessions, accounts, households, members, items, reminders and preferences, and the 7 default waste reasons. `production` was not written to and still holds 0 users, households and items.
 
@@ -158,6 +158,18 @@ Built from `main` at the merge commit `4b964ec` (PR #14) with `vercel deploy --p
 | Unknown path, API health, CORS from the live site, data route without a token | 200, `{"ok":true}`, 204 with the site's origin only, 401 |
 | Deployment Protection | unchanged (`all_except_custom_domains`) |
 | Production database afterwards | 0 users, sessions, households and items; the 7 default waste reasons. No account or test was created |
+
+### Production API rate limit (2026-12-27, owner-approved)
+One custom rule in the Vercel Firewall of the `freshloop-backend` project: paths starting with `/api/`, 100 requests per minute per IP, fixed window, 429 over the limit. It was added through the Vercel API (`rules.insert`); no code, deployment or database changed.
+
+| Check | Result |
+|---|---|
+| Active firewall config | version 1, firewall enabled, one rule, active, with the condition and action above |
+| 130 rapid requests to the Production `/api/health` from one PC | 200 for requests 1 to 100, then 429 for the rest |
+| Frontend (`freshloop-app`) | no firewall config; still 200 |
+| Production database | untouched |
+
+Not covered: sign-up throttling (the auth service is hosted by Neon, so a Vercel rule cannot sit in front of it). A throttled browser sees a network error, because Vercel's 429 carries no CORS headers.
 
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
