@@ -161,4 +161,4 @@ The full rules are in `CLAUDE.md`; the automated checks are in `.github/workflow
 
 ## 12. Out of scope for the first version, and roadmap
 
-AI recipes, a shopping-list screen, shared-household screens, statistics, Google or Apple login, server-side reminders, request rate limiting, OCR in a server function. The schema already contains households, recipes and shopping lists so these can be added without a redesign.
+AI recipes, a shopping-list screen, shared-household screens, statistics, Google or Apple login, server-side reminders, per-user request rate limiting (a per-IP Vercel Firewall rule is already in place), OCR in a server function. The schema already contains households, recipes and shopping lists so these can be added without a redesign.
