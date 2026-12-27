@@ -27,7 +27,8 @@ Steps marked done were done with the owner's approval. Both Production deploymen
 Order note: the deployments were made after step 9, from the code in `main`.
 
 ## Remaining (owner)
-- Release the fixes from PR #8 (sign-out race, HTTPS rule) to Production: merge PR #9 into `main`, then redeploy the frontend with `vercel deploy --prod` from the repository root. The live frontend was built from `fb239f5` and does not have them. The backend needs no redeploy.
+- ~~Release the fixes from PR #8 (sign-out race, HTTPS rule) to Production~~ **Done 2026-12-27:** PR #9 was merged into `main` as `fe68060` and the frontend was redeployed from it with `vercel deploy --prod` from the repository root (deployment `freshloop-2atu37x8l`). The backend needed no redeploy.
+- Optional re-test of the account flows on the new frontend build: registration and login, signing out then signing up as a second person on one device, editing and deleting an item. Use fake addresses, and delete the test accounts and their data afterwards.
 - Decide about the open sign-up and the missing rate limit, now that Production is public: for example turn on email verification, or add a rate limit, or accept both for the academic MVP.
 - Optional: a custom domain. It is no longer needed for access.
 - Run the built-in `/security-review` after restarting the Claude app, a phone test, and VoiceOver or TalkBack.
