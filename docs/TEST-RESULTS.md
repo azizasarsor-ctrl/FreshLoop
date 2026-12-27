@@ -79,6 +79,19 @@ Both Production deployments were made from `main` at the merge commit `fb239f5` 
 ### Cleanup after the Production end-to-end run
 The throwaway account on the production auth, its household and its item were deleted. Afterwards `production` holds 0 users, sessions, accounts, households, members, items and reminders, and the 7 default waste reasons.
 
+### Frontend redeployed with the PR #8 fixes (2026-12-27, owner-approved)
+Built from `main` at the merge commit `fe68060` (PR #9) with `vercel deploy --prod` from the repository root; it replaces the build from `fb239f5`. The backend was not redeployed.
+
+| Check | Result |
+|---|---|
+| New Production deployment `freshloop-2atu37x8l` | READY, from `main` `fe68060` |
+| Live bundle fetched anonymously (8 checks) | 8 of 8 pass: points at the Production API and the Production auth; contains the PR #8 https rule; no Dev auth host, no `schema-test` auth host, no Dev backend address, no local or hotspot address; no connection string, token or private key |
+| Unknown path | 200 (single-page fallback) |
+| API health, CORS from the live site, data route without a token | `{"ok":true}`, 204 with the site's origin only, 401 |
+| Production database afterwards | 0 users, sessions, households and items; the 7 default waste reasons |
+
+Not done on the new build: manual or end-to-end account flows (registration, login, signing out then signing up as a second person, editing, deleting). They would write to Production and need a throwaway account.
+
 ### Who can reach Production (checked 2026-12-27, plain requests without a Vercel login)
 | Address | Result |
 |---|---|
@@ -102,7 +115,7 @@ Tested by hand, in a browser on a desktop and in Safari on an iPhone (the web ap
 - Editing an item through the UI.
 - Deleting (consuming or discarding) an item through the UI.
 - The native iOS app (Expo Go or a development build). The iPhone check above was the web app in Safari. The iPhone-hotspot setup for a native run was prepared but the native run was not done.
-- Signing out, then signing up as a second person on the same device, and signing back in as the first. It was not reported, so it is not claimed. The Production frontend also does not yet have the sign-out fix from PR #8.
+- Signing out, then signing up as a second person on the same device, and signing back in as the first. It was not reported, so it is not claimed. (The tested build was the one from `fb239f5`; the sign-out fix from PR #8 has been in the live frontend since the redeploy later the same day.)
 - Screen readers (VoiceOver, TalkBack) and the built-in `/security-review`.
 
 **Cleanup:** the owner's test account `phone-test@example.com`, its household and its 2 items were deleted from the `production` database, and nothing else was touched. Afterwards `production` holds 0 users, sessions, accounts, households, members, items, reminders, preferences and invites, and the 7 default waste reasons.
@@ -115,5 +128,5 @@ Tested by hand, in a browser on a desktop and in Safari on an iPhone (the web ap
 - The built-in Security Review (the app's shell could not see Git; a manual review was done instead, see the PR).
 - VoiceOver or TalkBack, and the native app on a physical device (the web app was tried on an iPhone).
 - Editing and deleting an item through the UI, and signing out then signing up as a second person on one device.
-- The PR #8 fixes in Production: the live frontend is built from `fb239f5` and does not have them yet.
+- The PR #8 fixes are in the live Production frontend (redeployed 2026-12-27) but have not been exercised by hand there yet.
 - (Done since the first version of this list: the Dev and Production deployments and migration `002` on production; see above.)
