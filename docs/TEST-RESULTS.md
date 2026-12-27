@@ -143,9 +143,21 @@ Details and the proposed fixes are in [`SECURITY.md`](SECURITY.md). Nothing was 
 |---|---|
 | App typecheck, lint, 109 tests (5 new, pinning the header values), web build | pass |
 | Preview deployment of the branch, fetched through the CLI login: `/` and an unknown path | both 200 with `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` and the `Permissions-Policy` (camera and microphone for the app's own origin only; geolocation, payment and usb denied) |
-| Live Production frontend (`fe68060`) | unchanged: it still sends none of these headers |
+| Live Production frontend at the time (`fe68060`) | sent none of these headers; they went live later the same day, see the next section |
 
-Not deployed to Production. Reaching it needs a merge into `dev`, a reviewed `dev` into `main` pull request, and a frontend redeploy, each with the owner's approval.
+Deployed to Production later the same day (next section).
+
+### Frontend redeployed with the security headers (2026-12-27, owner-approved)
+Built from `main` at the merge commit `4b964ec` (PR #14) with `vercel deploy --prod` from the repository root; it replaces the build from `fe68060`. The backend was not redeployed (still `fb239f5`).
+
+| Check | Result |
+|---|---|
+| New Production deployment `freshloop-j17gqwbyc` | READY, from `main` `4b964ec` |
+| Live headers on `/` and on an unknown path, fetched anonymously | both send `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, the `Permissions-Policy` and HSTS |
+| Live bundle (7 checks) | 7 of 7 pass: Production API and auth only; the PR #8 https rule present; no Dev, `schema-test`, Dev-backend, local or hotspot address; no connection string, token or private key |
+| Unknown path, API health, CORS from the live site, data route without a token | 200, `{"ok":true}`, 204 with the site's origin only, 401 |
+| Deployment Protection | unchanged (`all_except_custom_domains`) |
+| Production database afterwards | 0 users, sessions, households and items; the 7 default waste reasons. No account or test was created |
 
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
