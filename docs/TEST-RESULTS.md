@@ -54,8 +54,15 @@ The built-in `/security-review` could not start (the app's shell has no `git` on
 - **App sign-in client** (`app/src/services/neonAuth.ts`): the password and a long-lived token are never stored by the app; the short-lived token is kept in memory only. No finding.
 - **Open items (accepted for the academic MVP):** there is no API rate limiting; Vercel Deployment Protection is the only throttle in front of the API.
 
+### Fixes from the by-hand review of the app code (branch `fix/sign-out-race-and-https`)
+Two findings from reading `app/src/services/api.ts`, `app/src/data/store.tsx` and `app/src/config/backend.ts`:
+- **Late answer after sign-out (low to medium).** A server answer that arrived after sign-out could put the previous person's items back on the device, and the next sign-up on that device could upload them into its empty account. Fixed with a session counter (`app/src/data/session.ts`): every sign-in, sign-out and ended session moves it on, and answers from an earlier session are dropped, including failed-edit rollbacks. Local items are now uploaded at a first sign-in only when they were stored before the app used a backend, and the storage records that with a `mode` field. A device account from before the backend is signed out and offered its items once.
+- **Plain-http API address (low).** `app/src/config/urlPolicy.ts` now decides which addresses may receive a token: https always, plain http only for localhost, and for private LAN addresses in development builds only. An address with a user name or password is never accepted. An address that fails the rule is ignored and the app stays in on-device mode, with a console warning that does not repeat the value. Note for developers: a LAN address such as `http://192.168.x.x:3000` still works in development (Expo Go) and is ignored in a production build.
+- **Tests:** 14 new unit tests (`urlPolicy.test.ts`, `session.test.ts`); app 104 of 104 pass, typecheck clean, lint 0 errors (the same 16 warnings as before), backend typecheck clean and 38 tests pass, web export builds with https URLs and with a plain-http URL. The store itself has no component test, because no React renderer is installed; the logic that decides the behaviour lives in the two small modules that are tested.
+
 ### Cleanup after the second Dev end-to-end run (2026-12-27)
 The temporary Dev account, its household and its item were deleted, and afterwards the `dev` database and its auth hold 0 users, 0 sessions, 0 accounts, 0 households and 0 items.
+
 ## Production deployment (2026-12-27, owner-approved)
 
 Both Production deployments were made from `main` at the merge commit `fb239f5` with `vercel deploy --prod`, run from the repository root because both Vercel projects have a Root Directory. Deployment Protection stayed on.

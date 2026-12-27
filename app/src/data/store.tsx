@@ -9,6 +9,8 @@ import { backend } from '@/services/backend';
 import { AuthError, type AuthErrorKind } from '@/services/neonAuth';
 import { syncReminders } from '@/services/notifications';
 
+import { createSessionGuard, pickItemsToMigrate } from './session';
+
 /**
  * App state, persisted on the device.
  *
@@ -74,12 +76,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     latest.current = s;
   });
+  // Moves on at every sign-in, sign-out and ended session, so a slow answer from an earlier session is dropped.
+  const [guard] = useState(createSessionGuard);
+  // True only for items stored on the device before the app used a backend: they may be uploaded once.
+  const legacy = useRef(false);
 
   useEffect(() => {
     AsyncStorage.getItem(KEY)
       .then((raw) => {
-        const saved = raw ? JSON.parse(raw) : {};
-        set((p) => ({ ...p, ...saved, draft: [], syncError: null, ready: true }));
+        const { mode, ...saved } = raw ? JSON.parse(raw) : ({} as { mode?: string });
+        // A device account from before the backend is not a real session: sign in again, and offer its items once.
+        const fromLocalMode = backend !== null && mode !== 'backend';
+        legacy.current = fromLocalMode && Array.isArray(saved.items) && saved.items.some((i: Item) => !i.removed);
+        set((p) => ({ ...p, ...saved, ...(fromLocalMode ? { profile: null } : {}), draft: [], syncError: null, ready: true }));
       })
       .catch(() => set((p) => ({ ...p, ready: true })));
   }, []);
@@ -87,7 +96,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const { ready, profile, items, settings } = s;
   useEffect(() => {
     if (!ready) return;
-    AsyncStorage.setItem(KEY, JSON.stringify({ profile, items, settings })).catch(() => {});
+    // Stays 'local' until the legacy items have been dealt with, so a restart still knows they are legacy.
+    const mode = backend !== null && !legacy.current ? 'backend' : 'local';
+    AsyncStorage.setItem(KEY, JSON.stringify({ profile, items, settings, mode })).catch(() => {});
   }, [ready, profile, items, settings]);
 
   useEffect(() => {
@@ -103,24 +114,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** A refused session ends the sign-in; anything else becomes a visible, dismissible error. */
   const onSyncError = useCallback((e: unknown, visible = true) => {
     if (e instanceof ApiError && e.status === 401) {
+      guard.bump();
+      legacy.current = false;
       set((p) => ({ ...p, profile: null, items: [], draft: [] }));
     } else if (visible) {
       set((p) => ({ ...p, syncError: 'failed' }));
     }
-  }, []);
+  }, [guard]);
 
   const refresh = useCallback(async () => {
     if (!backend) return;
+    const session = guard.current();
     try {
       const [remote, remoteSettings] = await Promise.all([backend.api.listItems(), backend.api.getSettings()]);
+      if (!guard.isCurrent(session)) return; // signed out or signed in as someone else meanwhile
       set((p) => ({
         ...p, items: remote, syncError: null,
         settings: { ...p.settings, notifications: remoteSettings.notifications },
       }));
     } catch (e) {
-      onSyncError(e);
+      if (guard.isCurrent(session)) onSyncError(e);
     }
-  }, [onSyncError]);
+  }, [guard, onSyncError]);
 
   // Once, after the saved state has loaded: bring a signed-in device up to date with the server.
   useEffect(() => {
@@ -137,6 +152,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         set((p) => ({ ...p, profile: { email: address } }));
         return { ok: true };
       }
+      // A new sign-in starts a new session: answers still in flight from an earlier one are dropped.
+      const session = guard.bump();
       try {
         if (mode === 'register') await backend.auth.signUp(address, password);
         else await backend.auth.signIn(address, password);
@@ -146,17 +163,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Signed in. A device that used the app before the backend existed uploads its items once, into an empty account.
       try {
         let remote = await backend.api.listItems();
-        const local = latest.current.items.filter((i) => !i.removed);
-        if (remote.length === 0 && local.length > 0) {
-          await backend.api.createItems(local.map(toNewItem));
+        const toUpload = pickItemsToMigrate({ legacy: legacy.current, remoteCount: remote.length, local: latest.current.items });
+        if (toUpload.length > 0) {
+          await backend.api.createItems(toUpload.map(toNewItem));
           remote = await backend.api.listItems();
         }
         const remoteSettings = await backend.api.getSettings();
+        if (!guard.isCurrent(session)) return { ok: false, error: 'unknown' }; // signed out while signing in
+        legacy.current = false;
         set((p) => ({
           ...p, profile: { email: address }, items: remote, syncError: null,
           settings: { ...p.settings, notifications: remoteSettings.notifications },
         }));
       } catch {
+        if (!guard.isCurrent(session)) return { ok: false, error: 'unknown' };
         set((p) => ({ ...p, profile: { email: address }, syncError: 'failed' }));
       }
       return { ok: true };
@@ -164,6 +184,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     signOut: () => {
       if (backend) {
+        guard.bump();
+        legacy.current = false;
         void backend.auth.signOut();
         // Another person may sign in next on this device, so nothing of the old account stays behind.
         set((p) => ({ ...p, profile: null, items: [], draft: [], syncError: null }));
@@ -177,11 +199,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         patchItems((all) => [...list.map((i) => ({ ...i, id: uid(), addedAt: today() })), ...all]);
         return true;
       }
+      const session = guard.current();
       try {
         const created = await backend.api.createItems(list);
+        if (!guard.isCurrent(session)) return false; // signed out meanwhile: the items are saved, but not shown to the next person
         patchItems((all) => [...created, ...all]);
         return true;
       } catch (e) {
+        if (!guard.isCurrent(session)) return false;
         onSyncError(e, false); // the calling screen shows its own error
         return false;
       }
@@ -191,7 +216,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const before = latest.current.items.find((i) => i.id === id);
       patchItems((all) => all.map((i) => (i.id === id ? { ...i, ...patch } : i)));
       if (!backend || !before) return;
+      const session = guard.current();
       backend.api.patchItem(id, patch).catch((e) => {
+        if (!guard.isCurrent(session)) return; // another session now: nothing to restore, nothing to report
         patchItems((all) => all.map((i) => (i.id === id ? before : i)));
         onSyncError(e);
       });
@@ -202,7 +229,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       patchItems((all) =>
         all.map((i) => (i.id === id ? { ...i, removed: how, discardReason: reason, removedAt: today() } : i)));
       if (!backend || !before) return;
+      const session = guard.current();
       backend.api.removeItem(id, how, reason).catch((e) => {
+        if (!guard.isCurrent(session)) return;
         patchItems((all) => all.map((i) => (i.id === id ? before : i)));
         onSyncError(e);
       });
@@ -212,7 +241,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const previous = latest.current.settings;
       set((p) => ({ ...p, settings: { ...p.settings, ...patch } }));
       if (!backend || patch.notifications === undefined) return;
+      const session = guard.current();
       backend.api.putSettings(patch.notifications).catch((e) => {
+        if (!guard.isCurrent(session)) return;
         set((p) => ({ ...p, settings: { ...p.settings, notifications: previous.notifications } }));
         onSyncError(e);
       });
@@ -221,7 +252,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setDraft: (draft) => set((p) => ({ ...p, draft })),
     clearSyncError: () => set((p) => ({ ...p, syncError: null })),
     refresh,
-  }), [s, patchItems, onSyncError, refresh]);
+  }), [s, guard, patchItems, onSyncError, refresh]);
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
