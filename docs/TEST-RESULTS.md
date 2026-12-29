@@ -187,7 +187,7 @@ The web build was served by Expo on `http://localhost:8081` and talked to a loca
 
 Also seen: after two idle days the inventory showed a server connection error, which disappeared after reloading the page. The cause was not determined. An expired sign-in token or stale pooled database connections are candidates; neither was verified.
 
-Not covered: signing **in** as another person on a device that still holds the previous person's items (the passwords for two of the accounts were forgotten and were not reset), and any of this on the live Production site.
+Not covered: signing **in** as another person on a device that still holds the previous person's items (the passwords for two of the accounts were forgotten and were not reset), and any of this on the live Production site (editing, discarding and switching accounts were tried there later; see "Live-site test of editing, discarding and switching accounts" below).
 
 Native iOS: the options were checked on 2026-12-29 (Expo's pricing and internal-distribution pages): a cloud iOS simulator needs the Starter plan at $19 a month, and a build for a real iPhone needs a paid Apple Developer account (its price was not checked). Both builds would have to use the Production API, because the Dev and Preview backends sit behind a Vercel login and release builds refuse a plain-HTTP address. The owner chose to leave native iOS untested.
 ### Built-in security review, Production checks and Production auth (2026-12-29, owner-approved)
@@ -261,14 +261,54 @@ Browser test by the owner on the live site, in the same browser that held the ol
 What this covers and what it does not: it covers a new account in a browser with old saved data starting empty, and an item surviving a sign-out and sign-in. It is not a test of a different person signing in on the same device (the same person signed back in), it was not repeated in a second browser, and it says nothing about native iOS or screen readers. The owner's confirmation that eggs and milk in the first new account were the items of the 2026-12-27 test is still outstanding, so the cause stays an inference.
 
 Test data left in Production: two test accounts created by the owner (`example.com` addresses), their 2 households and 3 items. Nothing was deleted; removing them needs the owner's approval.
+### Live-site test of editing, discarding and switching accounts (2026-12-29, owner), checked in the database
+The owner used both test accounts on the live Production site: in the first account the milk was discarded and the egg quantity was increased; the owner then signed in to the second account and found its inventory unchanged. Production database afterwards (read-only):
+
+| Account | Item | What the database shows |
+|---|---|---|
+| First (created 12:52:29 UTC) | eggs | quantity 2.00 (it was 1.00), `active`, updated at 13:24:58 |
+| First | milk | `wasted`, resolved at 13:25:25, the owner's Hebrew reason text in `waste_note`, category `Not specified`, quantity 0.00 |
+| Second (created 13:14:11 UTC) | milk | quantity 1.00, `active`, `updated_at` equal to `created_at`: never changed |
+| Totals | | 2 users, 2 households, 3 items (2 active, 1 wasted, 0 used) |
+
+- **Isolation:** nothing done in the first account reached the second account's household; its single item is exactly as it was added.
+- **Switching accounts:** the first account has no session left, and the second account's session was created at 13:25:54, 29 seconds after the milk was discarded. That fits signing out of one account and into the other. The database cannot show whether it was the same browser or device, so "signing in as another person on one device" rests on the owner's report and is not independently verified.
+- **A detail to note:** the discarded milk has quantity 0.00, whereas a discard on `schema-test` kept the quantity (4.00). A discard does not change the quantity in the code, so the quantity was most likely set to 0 in the app before or while discarding; the database cannot say which, and the owner's exact steps were not asked. It is not a data error.
+### Final automated checks before the demo (2026-12-29)
+Run on `main` at `067de8b` (the code of the live Production build `e278ba0`, plus docs). Nothing in Production was changed by these checks, and no account or data was created or deleted.
+
+| Area | Check | Result |
+|---|---|---|
+| Regression | app typecheck, lint, tests | clean; 0 errors (the same 16 old warnings); 110 of 110 tests pass |
+| Regression | backend typecheck, unit tests | clean; 38 pass; 8 skipped (the integration and end-to-end tests need credentials) |
+| Dependencies | `npm audit`, production dependencies | backend 0 vulnerabilities; app 4 (3 moderate, 1 high), all build tooling and none in the live bundle |
+| Dependencies | `node-forge` update (PR #28, merged into `dev`) | the high finding was `node-forge` 1.4.4, reached through `@expo/cli`. Lockfile only, 1.4.4 to 1.6.0, hash equal to the registry's, `package.json` untouched. In a clean checkout: production audit 3 moderate and 0 high; all dependencies 15 (11 moderate, 4 high, the high ones being test tooling: `jsdom` and `parse5` through jest); app 110 of 110, backend 38, web build works. A full `npm audit fix` was rejected because it would change 226 packages |
+| Secrets | tracked `.env` files; every line added in the git history (about 32,000) scanned for connection strings, `npg_` passwords, JWTs, private keys, GitHub and Vercel tokens | 0 files; no match. GitHub secret scanning: 0 alerts (Dependabot alerts are disabled and code scanning is not set up on the repository) |
+| Live Production (anonymous, read-only) | HTTP redirects, exposed-file paths, source maps, error bodies, methods, CORS, auth origins | HTTP redirects to HTTPS (308) on both addresses; requests for `/.env`, `/.git/config` and `/package.json` return only the app's home page; no source maps; no stack trace on an unknown API route; a wrong method returns 405 and no token 401; no credentials header in CORS replies; a preflight is allowed only for the live site; failed sign-ins return 401 from the live origin and 403 from `localhost` and an unlisted origin. `/api/health` answers every method with 200; it touches no data |
+| Accessibility (axe-core, WCAG 2.0 to 2.2 A and AA, on-device web build) | login, inventory, assistant, settings, add item, accessibility statement | 0 violations. Home has 1: `label-content-name-mismatch` on the scan button, the known false positive. Axe cannot evaluate color contrast; the contrast unit test covers it |
+
+Production database at the final check: 3 users, 3 households, 4 items (2 active, 2 wasted), 3 memberships. Every household has exactly one member and every item sits in its adder's household, so nothing crossed between accounts. A third account (an address at `fexample.com`, which looks like a typo of `example.com`) was created at 13:41:58 UTC with one item that was added and discarded in the same minute. The owner has not reported it, so it is recorded here but not counted as a test result.
+
+Production was not redeployed: since the live builds (frontend `e278ba0`, backend `fb239f5`) only `app/package-lock.json` (build tooling) and docs changed, and no file of the backend changed.
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
 - **Timeout:** the default 5 s Vitest timeout was too short for the first requests to a Preview. The cause was not measured; a serverless start or a Neon compute resume is the likely reason.
 
-## Not yet covered
-- The built-in Security Review ran on 2026-12-29 but had an empty diff to review, so the code in `main` was read directly instead (see above); it is not an automated run over the whole code base.
-- **Native iOS (and Android) app on a physical device, and VoiceOver or TalkBack: deferred by the owner and untested.** The web app was tried on an iPhone in Safari.
-- Editing and deleting an item through the UI, and signing out then signing up as a second person on one device: **done 2026-12-29 on localhost against `schema-test`** (see above). Not repeated on the live Production site, and a sign-in swap was not tested.
-- The PR #8 fixes (sign-out race, HTTPS rule) are in the live Production frontend (redeployed 2026-12-27). Signing out and signing back in on the live site was tried by hand on 2026-12-29 and passed. Signing out and then signing up as a second person on the live site, and editing or discarding an item there, were not tried.
-- (Done since the first version of this list: the Dev and Production deployments and migration `002` on production; see above.)
+## Pending tests (not performed) and known limits
+These were **not run**. They are recorded as pending, not as passed:
+
+| # | Test | Why it is pending | Needs |
+|---|---|---|---|
+| 1 | VoiceOver on an iPhone, on the live site: sign in, add an item, discard it. TalkBack too, only if an Android device is available | needs a physical device | owner |
+| 2 | A short iPhone Safari pass on the live site: sign in, add, change the quantity, discard, sign out | needs a physical device; the earlier phone test used an older build | owner |
+| 3 | Sign out, then sign up as a new second person on the live site | needs an account in Production | owner |
+| 4 | Confirmation that eggs and milk in the first new account were the items of the 2026-12-27 test | only the owner can say; until then the cause stays an inference | owner |
+| 5 | Native iOS (and Android) app on a physical device | left untested by the owner's decision | none planned |
+| 6 | The integration test on `schema-test` and the Production end-to-end test, re-run | they need credentials. The backend code has not changed since the last passing runs (integration 6 of 6 on `schema-test`; Production end-to-end 2 of 2 on 2026-12-27, before the auth change), but the Production end-to-end test now also needs `E2E_ORIGIN` set to the live site's origin | owner |
+| 7 | A full automated `/security-review` of the whole code base | the command reviews only a pending diff, and the diff was empty; the code in `main` was read directly (no finding) | none planned |
+| 8 | Axe on the item-detail, review and scan screens, and on screens that list items | they need data or a camera | none planned |
+
+Known limits, accepted for the academic MVP: sign-up is open and email verification is off; sign-up is not throttled; the API is limited only by one per-IP firewall rule (100 requests a minute), with no per-user limit; the shared email sender is meant for development, which matters only if email verification or a password reset is turned on; a throttled browser sees a network error because Vercel's 429 has no CORS headers.
+
+Done earlier and recorded above: the Dev and Production deployments and migration `002`; the UI edit, discard and second-account checks on `localhost` against `schema-test`; and the owner's tests on the live site (new account starting empty, sign-out and sign-in, editing, discarding and switching between two accounts, with the database agreeing). That both accounts were used on one device is the owner's report and was not verified.
