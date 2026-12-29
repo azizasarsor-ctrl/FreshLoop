@@ -4,12 +4,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ParsedLine } from '@/domain/receiptParser';
 import type { Item } from '@/domain/types';
 import type { Lang } from '@/i18n';
-import { ApiError, type NewItem } from '@/services/api';
+import { ApiError } from '@/services/api';
 import { backend } from '@/services/backend';
 import { AuthError, type AuthErrorKind } from '@/services/neonAuth';
 import { syncReminders } from '@/services/notifications';
 
-import { createSessionGuard, pickItemsToMigrate } from './session';
+import { restoreSavedState } from './savedState';
+import { createSessionGuard } from './session';
 
 /**
  * App state, persisted on the device.
@@ -57,16 +58,6 @@ const Ctx = createContext<Api | null>(null);
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** An item that is still in the inventory and can be uploaded when a local account moves to the server. */
-function toNewItem(i: Item): NewItem {
-  const n: NewItem = { name: i.name, quantity: i.quantity, dateType: i.dateType, dateSource: i.dateSource };
-  if (i.unit !== undefined) n.unit = i.unit;
-  if (i.price !== undefined) n.price = i.price;
-  if (i.expiryDate !== undefined) n.expiryDate = i.expiryDate;
-  if (i.receiptId !== undefined) n.receiptId = i.receiptId;
-  return n;
-}
-
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [s, set] = useState<State>({
     ready: false, profile: null, items: [], settings: { notifications: true, lang: 'he' }, draft: [], syncError: null,
@@ -78,17 +69,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   });
   // Moves on at every sign-in, sign-out and ended session, so a slow answer from an earlier session is dropped.
   const [guard] = useState(createSessionGuard);
-  // True only for items stored on the device before the app used a backend: they may be uploaded once.
-  const legacy = useRef(false);
 
   useEffect(() => {
     AsyncStorage.getItem(KEY)
       .then((raw) => {
-        const { mode, ...saved } = raw ? JSON.parse(raw) : ({} as { mode?: string });
-        // A device account from before the backend is not a real session: sign in again, and offer its items once.
-        const fromLocalMode = backend !== null && mode !== 'backend';
-        legacy.current = fromLocalMode && Array.isArray(saved.items) && saved.items.some((i: Item) => !i.removed);
-        set((p) => ({ ...p, ...saved, ...(fromLocalMode ? { profile: null } : {}), draft: [], syncError: null, ready: true }));
+        // Saved state is trusted only if a backend build wrote it. Anything else (an older build, or the
+        // on-device mode) may hold another account's items, so it is dropped and the next sign-in starts clean.
+        const saved = restoreSavedState<Pick<State, 'profile' | 'items' | 'settings'>>(raw, backend !== null);
+        set((p) => ({ ...p, ...saved, draft: [], syncError: null, ready: true }));
       })
       .catch(() => set((p) => ({ ...p, ready: true })));
   }, []);
@@ -96,8 +84,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const { ready, profile, items, settings } = s;
   useEffect(() => {
     if (!ready) return;
-    // Stays 'local' until the legacy items have been dealt with, so a restart still knows they are legacy.
-    const mode = backend !== null && !legacy.current ? 'backend' : 'local';
+    // Says which kind of build wrote this, so a later build can tell whether the saved state can be trusted.
+    const mode = backend !== null ? 'backend' : 'local';
     AsyncStorage.setItem(KEY, JSON.stringify({ profile, items, settings, mode })).catch(() => {});
   }, [ready, profile, items, settings]);
 
@@ -115,7 +103,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const onSyncError = useCallback((e: unknown, visible = true) => {
     if (e instanceof ApiError && e.status === 401) {
       guard.bump();
-      legacy.current = false;
       set((p) => ({ ...p, profile: null, items: [], draft: [] }));
     } else if (visible) {
       set((p) => ({ ...p, syncError: 'failed' }));
@@ -160,17 +147,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         return { ok: false, error: e instanceof AuthError ? e.kind : 'unknown' };
       }
-      // Signed in. A device that used the app before the backend existed uploads its items once, into an empty account.
+      // Signed in. The account's items come from the server only: nothing saved on the device is ever uploaded.
       try {
-        let remote = await backend.api.listItems();
-        const toUpload = pickItemsToMigrate({ legacy: legacy.current, remoteCount: remote.length, local: latest.current.items });
-        if (toUpload.length > 0) {
-          await backend.api.createItems(toUpload.map(toNewItem));
-          remote = await backend.api.listItems();
-        }
+        const remote = await backend.api.listItems();
         const remoteSettings = await backend.api.getSettings();
         if (!guard.isCurrent(session)) return { ok: false, error: 'unknown' }; // signed out while signing in
-        legacy.current = false;
         set((p) => ({
           ...p, profile: { email: address }, items: remote, syncError: null,
           settings: { ...p.settings, notifications: remoteSettings.notifications },
@@ -185,7 +166,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     signOut: () => {
       if (backend) {
         guard.bump();
-        legacy.current = false;
         void backend.auth.signOut();
         // Another person may sign in next on this device, so nothing of the old account stays behind.
         set((p) => ({ ...p, profile: null, items: [], draft: [], syncError: null }));

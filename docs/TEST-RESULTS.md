@@ -56,7 +56,7 @@ The built-in `/security-review` could not start (the app's shell has no `git` on
 
 ### Fixes from the by-hand review of the app code (branch `fix/sign-out-race-and-https`)
 Two findings from reading `app/src/services/api.ts`, `app/src/data/store.tsx` and `app/src/config/backend.ts`:
-- **Late answer after sign-out (low to medium).** A server answer that arrived after sign-out could put the previous person's items back on the device, and the next sign-up on that device could upload them into its empty account. Fixed with a session counter (`app/src/data/session.ts`): every sign-in, sign-out and ended session moves it on, and answers from an earlier session are dropped, including failed-edit rollbacks. Local items are now uploaded at a first sign-in only when they were stored before the app used a backend, and the storage records that with a `mode` field. A device account from before the backend is signed out and offered its items once.
+- **Late answer after sign-out (low to medium).** A server answer that arrived after sign-out could put the previous person's items back on the device, and the next sign-up on that device could upload them into its empty account. Fixed with a session counter (`app/src/data/session.ts`): every sign-in, sign-out and ended session moves it on, and answers from an earlier session are dropped, including failed-edit rollbacks. Local items are now uploaded at a first sign-in only when they were stored before the app used a backend, and the storage records that with a `mode` field. A device account from before the backend is signed out and offered its items once. **Superseded 2026-12-29:** this upload rule was itself the cause of a later finding and was removed; see "Items from an earlier test uploaded into a new Production account" below.
 - **Plain-http API address (low).** `app/src/config/urlPolicy.ts` now decides which addresses may receive a token: https always, plain http only for localhost, and for private LAN addresses in development builds only. An address with a user name or password is never accepted. An address that fails the rule is ignored and the app stays in on-device mode, with a console warning that does not repeat the value. Note for developers: a LAN address such as `http://192.168.x.x:3000` still works in development (Expo Go) and is ignored in a production build.
 - **Tests:** 14 new unit tests (`urlPolicy.test.ts`, `session.test.ts`); app 104 of 104 pass, typecheck clean, lint 0 errors (the same 16 warnings as before), backend typecheck clean and 38 tests pass, web export builds with https URLs and with a plain-http URL. The store itself has no component test, because no React renderer is installed; the logic that decides the behaviour lives in the two small modules that are tested.
 
@@ -219,6 +219,30 @@ The API health, the site and the key set (`/.well-known/jwks.json`) still answer
 - Browsers send the live site's own origin, which is trusted, so the website is unaffected. A native build sends `EXPO_PUBLIC_AUTH_ORIGIN` (default `http://localhost:8081`), so a native build for Production must set it to `https://freshloop-app-bice.vercel.app`. No native Production build exists yet and native iOS stays untested.
 - The Production end-to-end test now needs `E2E_ORIGIN=https://freshloop-app-bice.vercel.app`; its default origin is `localhost`. It was not re-run, because that needs a throwaway account in Production.
 - `dev` and `schema-test` still allow localhost, which local testing needs.
+### Items from an earlier test uploaded into a new Production account (found 2026-12-29)
+The owner registered a new account on the live Production site and found two items in it, eggs and milk. Read-only checks:
+
+| Check | Result |
+|---|---|
+| Production database | 1 user, 1 household, 2 items; both items added by that user, in its own household. No other account's data exists, so nothing crossed between accounts on the server |
+| When the items were created | both at the same millisecond, 3.4 seconds after the account was created: one batch upload, not two typed items |
+| The items | eggs, expiry 2026-12-30, and milk, expiry 2027-01-03 (2026-12-27 plus a week); both `manual` dates, no receipt |
+| The earlier test account | the throwaway account of 2026-12-27 had exactly 2 items when it was deleted |
+| Sample data in the app | none: a search of `app/src` finds only placeholder text, recipes, tests and the mock assistant |
+
+Conclusion: these are almost certainly the items of the earlier test, kept in that browser's saved state and uploaded into the new account at its first sign-in. This is an inference. The browser's saved data was not inspected, and the owner's confirmation that eggs and milk were the items of that test is outstanding.
+
+Cause: the upload rule added in PR #8 treated saved state without a `mode` field as left over from before the app had a backend. The first Production frontend (before PR #8) saved no `mode`, so its items were uploaded into the next empty account on that browser. Impact: low. It involved only data already on the same browser, happened once, and no real users exist.
+
+Fix (branch `fix/no-automatic-device-upload`): nothing saved on the device is ever uploaded. `restoreSavedState` (`app/src/data/savedState.ts`) restores saved state in a backend build only when `mode` is `backend`; otherwise the account and items are dropped and the settings are kept. The upload code, `pickItemsToMigrate` and the `legacy` flag are removed. The on-device build is unchanged. Trade-off: a device with items from the original on-device build is no longer offered an upload; Production never had that build.
+
+| Check | Result |
+|---|---|
+| New unit tests (`savedState.test.ts`) | 5 pass: unreadable data, a backend build's own state, an older build's state without `mode` (this case), the on-device build's state, and the on-device build keeping everything |
+| Removed | the 4 tests of the old upload rule |
+| App | typecheck clean, lint 0 errors (the same 16 warnings), 110 of 110 tests pass, web export builds |
+
+Not covered: the store has no component test, because no React renderer is installed, so the wiring in `store.tsx` is checked by typecheck and review, not by a run in a browser. The fix is **not deployed**: the live frontend (`4b964ec`) still has the old rule until it is redeployed with the owner's approval. The two items in the new account were not touched.
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
