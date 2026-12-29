@@ -48,5 +48,5 @@ Not proposed: an auth rate limit at our end (the auth service is hosted by Neon 
 
 - **Native iOS and Android app** (Expo Go or a development build) on a physical device.
 - **VoiceOver and TalkBack** screen-reader checks.
-- **Editing and deleting an item through the UI**, and signing out then signing up as a second person on one device, **on the live site**. They were tried by hand on 2026-12-29 on `localhost` against `schema-test` and passed (see `TEST-RESULTS.md`); signing **in** as another person on one device was not tested.
+- **Editing and deleting an item through the UI**, and signing out then signing up as a second person on one device, **on the live site**. They were tried by hand on 2026-12-29 on `localhost` against `schema-test` and passed (see `TEST-RESULTS.md`). On 2026-12-29 the owner also edited and discarded items and switched between two accounts on the live site, and the database matches (same file). That both accounts were used on one device is the owner's report and was not verified, and signing **up** as a second person on the live site was not tried.
 - **A full automated `/security-review` of the whole code base.** The command ran on 2026-12-29 but had an empty diff to review; the code in `main` was read directly instead (see `TEST-RESULTS.md`).

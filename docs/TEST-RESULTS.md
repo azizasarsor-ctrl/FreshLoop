@@ -187,7 +187,7 @@ The web build was served by Expo on `http://localhost:8081` and talked to a loca
 
 Also seen: after two idle days the inventory showed a server connection error, which disappeared after reloading the page. The cause was not determined. An expired sign-in token or stale pooled database connections are candidates; neither was verified.
 
-Not covered: signing **in** as another person on a device that still holds the previous person's items (the passwords for two of the accounts were forgotten and were not reset), and any of this on the live Production site.
+Not covered: signing **in** as another person on a device that still holds the previous person's items (the passwords for two of the accounts were forgotten and were not reset), and any of this on the live Production site (editing, discarding and switching accounts were tried there later; see "Live-site test of editing, discarding and switching accounts" below).
 
 Native iOS: the options were checked on 2026-12-29 (Expo's pricing and internal-distribution pages): a cloud iOS simulator needs the Starter plan at $19 a month, and a build for a real iPhone needs a paid Apple Developer account (its price was not checked). Both builds would have to use the Production API, because the Dev and Preview backends sit behind a Vercel login and release builds refuse a plain-HTTP address. The owner chose to leave native iOS untested.
 ### Built-in security review, Production checks and Production auth (2026-12-29, owner-approved)
@@ -261,6 +261,19 @@ Browser test by the owner on the live site, in the same browser that held the ol
 What this covers and what it does not: it covers a new account in a browser with old saved data starting empty, and an item surviving a sign-out and sign-in. It is not a test of a different person signing in on the same device (the same person signed back in), it was not repeated in a second browser, and it says nothing about native iOS or screen readers. The owner's confirmation that eggs and milk in the first new account were the items of the 2026-12-27 test is still outstanding, so the cause stays an inference.
 
 Test data left in Production: two test accounts created by the owner (`example.com` addresses), their 2 households and 3 items. Nothing was deleted; removing them needs the owner's approval.
+### Live-site test of editing, discarding and switching accounts (2026-12-29, owner), checked in the database
+The owner used both test accounts on the live Production site: in the first account the milk was discarded and the egg quantity was increased; the owner then signed in to the second account and found its inventory unchanged. Production database afterwards (read-only):
+
+| Account | Item | What the database shows |
+|---|---|---|
+| First (created 12:52:29 UTC) | eggs | quantity 2.00 (it was 1.00), `active`, updated at 13:24:58 |
+| First | milk | `wasted`, resolved at 13:25:25, the owner's Hebrew reason text in `waste_note`, category `Not specified`, quantity 0.00 |
+| Second (created 13:14:11 UTC) | milk | quantity 1.00, `active`, `updated_at` equal to `created_at`: never changed |
+| Totals | | 2 users, 2 households, 3 items (2 active, 1 wasted, 0 used) |
+
+- **Isolation:** nothing done in the first account reached the second account's household; its single item is exactly as it was added.
+- **Switching accounts:** the first account has no session left, and the second account's session was created at 13:25:54, 29 seconds after the milk was discarded. That fits signing out of one account and into the other. The database cannot show whether it was the same browser or device, so "signing in as another person on one device" rests on the owner's report and is not independently verified.
+- **A detail to note:** the discarded milk has quantity 0.00, whereas a discard on `schema-test` kept the quantity (4.00). A discard does not change the quantity in the code, so the quantity was most likely set to 0 in the app before or while discarding; the database cannot say which, and the owner's exact steps were not asked. It is not a data error.
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
@@ -269,6 +282,6 @@ Test data left in Production: two test accounts created by the owner (`example.c
 ## Not yet covered
 - The built-in Security Review ran on 2026-12-29 but had an empty diff to review, so the code in `main` was read directly instead (see above); it is not an automated run over the whole code base.
 - **Native iOS (and Android) app on a physical device, and VoiceOver or TalkBack: deferred by the owner and untested.** The web app was tried on an iPhone in Safari.
-- Editing and deleting an item through the UI, and signing out then signing up as a second person on one device: **done 2026-12-29 on localhost against `schema-test`** (see above). Not repeated on the live Production site, and a sign-in swap was not tested.
-- The PR #8 fixes (sign-out race, HTTPS rule) are in the live Production frontend (redeployed 2026-12-27). Signing out and signing back in on the live site was tried by hand on 2026-12-29 and passed. Signing out and then signing up as a second person on the live site, and editing or discarding an item there, were not tried.
+- Editing and deleting an item through the UI, and signing out then signing up as a second person on one device: **done 2026-12-29 on localhost against `schema-test`** (see above). Repeated on the live Production site by the owner later on 2026-12-29 (see below); a sign-in swap on one device is the owner's report and not independently verified.
+- The PR #8 fixes (sign-out race, HTTPS rule) are in the live Production frontend (redeployed 2026-12-27). Signing out and signing back in on the live site was tried by hand on 2026-12-29 and passed. Editing and discarding an item on the live site were tried by hand later on 2026-12-29 and passed (see below). Signing out and then signing **up** as a second person on the live site was not tried.
 - (Done since the first version of this list: the Dev and Production deployments and migration `002` on production; see above.)
