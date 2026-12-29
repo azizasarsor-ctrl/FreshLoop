@@ -242,7 +242,25 @@ Fix (branch `fix/no-automatic-device-upload`): nothing saved on the device is ev
 | Removed | the 4 tests of the old upload rule |
 | App | typecheck clean, lint 0 errors (the same 16 warnings), 110 of 110 tests pass, web export builds |
 
-Not covered: the store has no component test, because no React renderer is installed, so the wiring in `store.tsx` is checked by typecheck and review, not by a run in a browser. The fix is **not deployed**: the live frontend (`4b964ec`) still has the old rule until it is redeployed with the owner's approval. The two items in the new account were not touched.
+Not covered: the store has no component test, because no React renderer is installed, so the wiring in `store.tsx` is checked by typecheck and review, not by a run in a browser. The fix was **deployed on 2026-12-29** (see the next section); until then the live frontend (`4b964ec`) still had the old rule. The two items in the new account were not touched.
+
+### Fix deployed to Production and tested in a browser (2026-12-29, owner-approved)
+The frontend was redeployed from `main` at `e278ba0` (PR #24) with `vercel deploy --prod` from the repository root, after checking the project link and the two Production variables. The new deployment `freshloop-hbgfsb048` is READY at the Production alias and replaces the build from `4b964ec`. The backend was not redeployed (still `fb239f5`): neither the fix nor the docs touch it. Deployment Protection is unchanged.
+
+Read-only checks as an anonymous visitor:
+
+| Check | Result |
+|---|---|
+| Site and headers | `/` and an unknown path return 200; `nosniff`, `X-Frame-Options: DENY`, the strict referrer policy, the Permissions-Policy and HSTS are present |
+| Bundle (3 script files) | holds the Production API and auth hosts and the saved-state key; no Dev or `schema-test` host, no LAN address, no connection string, no private key |
+| API | health 200; a data route without a token 401; a preflight from the live site 204 and from `localhost` 403 |
+| Protection | unchanged (`all_except_custom_domains`) |
+
+Browser test by the owner on the live site, in the same browser that held the old saved data: a new account was created and its inventory was empty; one item was added; the owner signed out and signed back in, and the item was still there. Production database afterwards (read-only): 2 users, 2 households and 3 items. The new account has exactly one item, added 32 seconds after the account was created (typed in, not a batch upload), and one session. The first new account's eggs and milk are unchanged. This is the first hand test of the saved-state fix on the live site.
+
+What this covers and what it does not: it covers a new account in a browser with old saved data starting empty, and an item surviving a sign-out and sign-in. It is not a test of a different person signing in on the same device (the same person signed back in), it was not repeated in a second browser, and it says nothing about native iOS or screen readers. The owner's confirmation that eggs and milk in the first new account were the items of the 2026-12-27 test is still outstanding, so the cause stays an inference.
+
+Test data left in Production: two test accounts created by the owner (`example.com` addresses), their 2 households and 3 items. Nothing was deleted; removing them needs the owner's approval.
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
@@ -252,5 +270,5 @@ Not covered: the store has no component test, because no React renderer is insta
 - The built-in Security Review ran on 2026-12-29 but had an empty diff to review, so the code in `main` was read directly instead (see above); it is not an automated run over the whole code base.
 - **Native iOS (and Android) app on a physical device, and VoiceOver or TalkBack: deferred by the owner and untested.** The web app was tried on an iPhone in Safari.
 - Editing and deleting an item through the UI, and signing out then signing up as a second person on one device: **done 2026-12-29 on localhost against `schema-test`** (see above). Not repeated on the live Production site, and a sign-in swap was not tested.
-- The PR #8 fixes are in the live Production frontend (redeployed 2026-12-27) but have not been exercised by hand there yet.
+- The PR #8 fixes (sign-out race, HTTPS rule) are in the live Production frontend (redeployed 2026-12-27). Signing out and signing back in on the live site was tried by hand on 2026-12-29 and passed. Signing out and then signing up as a second person on the live site, and editing or discarding an item there, were not tried.
 - (Done since the first version of this list: the Dev and Production deployments and migration `002` on production; see above.)
