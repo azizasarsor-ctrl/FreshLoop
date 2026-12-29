@@ -45,5 +45,5 @@ Not proposed: an auth rate limit at our end (the auth service is hosted by Neon 
 
 - **Native iOS and Android app** (Expo Go or a development build) on a physical device.
 - **VoiceOver and TalkBack** screen-reader checks.
-- **Editing and deleting an item through the UI**, and signing out then signing up as a second person on one device, on the live site. The end-to-end test covers the same API calls, but not the screens.
+- **Editing and deleting an item through the UI**, and signing out then signing up as a second person on one device, **on the live site**. They were tried by hand on 2026-12-29 on `localhost` against `schema-test` and passed (see `TEST-RESULTS.md`); signing **in** as another person on one device was not tested.
 - **The built-in `/security-review`.**

@@ -171,6 +171,25 @@ One custom rule in the Vercel Firewall of the `freshloop-backend` project: paths
 
 Not covered: sign-up throttling (the auth service is hosted by Neon, so a Vercel rule cannot sit in front of it). A throttled browser sees a network error, because Vercel's 429 carries no CORS headers.
 
+### Manual UI test on localhost against `schema-test` (2026-12-29, owner at the keyboard)
+The web build was served by Expo on `http://localhost:8081` and talked to a local API (`npm run dev`, `HOST=0.0.0.0`, `ALLOWED_ORIGINS=http://localhost:8081`) connected to the `schema-test` branch. The owner created the accounts (fake `@example.com` addresses) and typed every password; Claude only read the database. Production was not touched.
+
+| Check | Result |
+|---|---|
+| Local API and CORS | a preflight from `http://localhost:8081` returned 403 until `ALLOWED_ORIGINS` was set, then 204; an unlisted origin still returned 403 |
+| Add an item | `Test A item`, quantity 2, saved on `schema-test` under the new account (own household, one member), date type `use_by`, source `manual` |
+| Edit the quantity | 2 to 3 to 4. The browser's `GET /api/items` returned 200 with 3, then 4; the database row read 4.00 with a new `updated_at`. Two reads of mine, taken right after the first edit, still showed 2.00 and I could not explain why; recorded as it happened |
+| Discard with a reason | status `wasted`, `resolved_at` set, the owner's Hebrew reason (`התקלקל`) stored in `waste_note`, category `Not specified` (migration `002` maps free-text reasons this way). The item stayed out of the active list after a reload |
+| Sign-out, then sign-up as a second person | `ui-a` to `ui-b`, then `ui-b` to `ui-c`: each inventory was empty before the first item was added, each account got its own household and one item, nothing was copied across (42 items on the branch afterwards, one new item per account) |
+| Reload as the third account | only that account's item showed |
+| Row-level security, read-only, as `app_user` with each user id set | each of the three accounts could read only its own household and its one item; with no user id set, 0 items and 0 households |
+| Cleanup | the three accounts, their households, memberships, sessions and items were deleted; the branch is back to 8 users, 3 households and 39 items |
+
+Also seen: after two idle days the inventory showed a server connection error, which disappeared after reloading the page. The cause was not determined. An expired sign-in token or stale pooled database connections are candidates; neither was verified.
+
+Not covered: signing **in** as another person on a device that still holds the previous person's items (the passwords for two of the accounts were forgotten and were not reset), and any of this on the live Production site.
+
+Native iOS: the options were checked on 2026-12-29 (Expo's pricing and internal-distribution pages): a cloud iOS simulator needs the Starter plan at $19 a month, and a build for a real iPhone needs a paid Apple Developer account (its price was not checked). Both builds would have to use the Production API, because the Dev and Preview backends sit behind a Vercel login and release builds refuse a plain-HTTP address. The owner chose to leave native iOS untested.
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
@@ -179,6 +198,6 @@ Not covered: sign-up throttling (the auth service is hosted by Neon, so a Vercel
 ## Not yet covered
 - The built-in Security Review (the app's shell could not see Git; a manual review was done instead, see the PR).
 - **Native iOS (and Android) app on a physical device, and VoiceOver or TalkBack: deferred by the owner and untested.** The web app was tried on an iPhone in Safari.
-- Editing and deleting an item through the UI, and signing out then signing up as a second person on one device.
+- Editing and deleting an item through the UI, and signing out then signing up as a second person on one device: **done 2026-12-29 on localhost against `schema-test`** (see above). Not repeated on the live Production site, and a sign-in swap was not tested.
 - The PR #8 fixes are in the live Production frontend (redeployed 2026-12-27) but have not been exercised by hand there yet.
 - (Done since the first version of this list: the Dev and Production deployments and migration `002` on production; see above.)
