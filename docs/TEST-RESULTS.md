@@ -190,13 +190,42 @@ Also seen: after two idle days the inventory showed a server connection error, w
 Not covered: signing **in** as another person on a device that still holds the previous person's items (the passwords for two of the accounts were forgotten and were not reset), and any of this on the live Production site.
 
 Native iOS: the options were checked on 2026-12-29 (Expo's pricing and internal-distribution pages): a cloud iOS simulator needs the Starter plan at $19 a month, and a build for a real iPhone needs a paid Apple Developer account (its price was not checked). Both builds would have to use the Production API, because the Dev and Preview backends sit behind a Vercel login and release builds refuse a plain-HTTP address. The owner chose to leave native iOS untested.
+### Built-in security review, Production checks and Production auth (2026-12-29, owner-approved)
+**Built-in `/security-review`:** it ran in this session, but it reviews the pending diff, `dev` was clean, and the diff was empty, so it examined nothing. The code that is live in `main` was therefore read directly: `backend/lib/auth.ts`, `handler.ts`, `db.ts`, `routes.ts` and `repo.ts`. Tokens are EdDSA only with issuer, audience and a UUID subject pinned; every SQL statement uses bound parameters; each request runs in a transaction scoped to the signed-in user; the household id comes from the server, never from the client; error bodies are generic. No finding. The app files were read by hand on 2026-12-27 (PR #8). This is a reading of the main code paths, not an automated run over the whole code base.
+
+**Production checks** (read-only, as an anonymous visitor; no account, no write):
+
+| Check | Result |
+|---|---|
+| API health | 200 |
+| Data route without a token, with a garbage token, with a forged HS256 token | 401 each |
+| Preflight from the live site / an unlisted origin / `localhost` | 204 / 403 / 403 |
+| Frontend `/` and an unknown path | 200 each |
+| Frontend headers | `nosniff`, `X-Frame-Options: DENY`, strict referrer policy, Permissions-Policy and HSTS present |
+| Frontend bundle | holds the Production API and auth hosts and the HTTPS rule; no Dev or `schema-test` host, no LAN address, no connection string, no private key |
+| Production database before and after | 0 users, sessions, households and items; the 7 default waste reasons |
+
+**Production auth, "Allow localhost" turned off** (Neon tool `update_auth_allow_localhost`, branch `production` only). Failed sign-in probes with a made-up address (no account was created):
+
+| Origin | Before | After |
+|---|---|---|
+| `https://freshloop-app-bice.vercel.app` (the live site) | 401, invalid email or password | 401, invalid email or password |
+| `http://localhost:8081` | 401, invalid email or password | **403, `INVALID_ORIGIN`** |
+| `https://evil.example` | 403, `INVALID_ORIGIN` | 403, `INVALID_ORIGIN` |
+
+The API health, the site and the key set (`/.well-known/jwks.json`) still answered 200 afterwards. To undo it, set `allow_localhost` back to true. The other settings were read and left as they were: open sign-up, no email verification, the unused organization plugin, the shared email sender, and `revoke_sessions_on_password_reset: false`.
+
+**Consequences, stated plainly:**
+- Browsers send the live site's own origin, which is trusted, so the website is unaffected. A native build sends `EXPO_PUBLIC_AUTH_ORIGIN` (default `http://localhost:8081`), so a native build for Production must set it to `https://freshloop-app-bice.vercel.app`. No native Production build exists yet and native iOS stays untested.
+- The Production end-to-end test now needs `E2E_ORIGIN=https://freshloop-app-bice.vercel.app`; its default origin is `localhost`. It was not re-run, because that needs a throwaway account in Production.
+- `dev` and `schema-test` still allow localhost, which local testing needs.
 ## Notes
 - **End-to-end test:** it signs in to Neon Auth, takes the JWT, then adds an item, lists it, edits it, rejects an invalid edit, discards it, rejects a second removal (409) and an edit after removal (409), and reads the settings. It leaves one discarded item in the test account, which is why a throwaway account is used.
 - **Earlier failures and their causes:** a 401 on sign-in was a wrong email for the test account. A 500 on `/api/me` was the Preview's `DATABASE_URL` still holding the `freshloop_app` password from before it was reset; replacing the variable and redeploying the Preview fixed it.
 - **Timeout:** the default 5 s Vitest timeout was too short for the first requests to a Preview. The cause was not measured; a serverless start or a Neon compute resume is the likely reason.
 
 ## Not yet covered
-- The built-in Security Review (the app's shell could not see Git; a manual review was done instead, see the PR).
+- The built-in Security Review ran on 2026-12-29 but had an empty diff to review, so the code in `main` was read directly instead (see above); it is not an automated run over the whole code base.
 - **Native iOS (and Android) app on a physical device, and VoiceOver or TalkBack: deferred by the owner and untested.** The web app was tried on an iPhone in Safari.
 - Editing and deleting an item through the UI, and signing out then signing up as a second person on one device: **done 2026-12-29 on localhost against `schema-test`** (see above). Not repeated on the live Production site, and a sign-in swap was not tested.
 - The PR #8 fixes are in the live Production frontend (redeployed 2026-12-27) but have not been exercised by hand there yet.
