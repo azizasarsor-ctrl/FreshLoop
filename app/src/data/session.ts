@@ -1,5 +1,3 @@
-import type { Item } from '@/domain/types';
-
 /**
  * Keeps a slow server answer from landing in the wrong session.
  *
@@ -23,16 +21,4 @@ export function createSessionGuard(): SessionGuard {
     bump: () => ++n,
     isCurrent: (session) => session === n,
   };
-}
-
-/**
- * The items a first sign-in may upload from the device into the new account.
- *
- * Only data left over from before the app used a backend (`legacy`) and only into an account that has
- * nothing yet. Anything else - the state after a sign-out, a late response, another person's items - is
- * never uploaded, so one account's data cannot be copied into another.
- */
-export function pickItemsToMigrate(input: { legacy: boolean; remoteCount: number; local: Item[] }): Item[] {
-  if (!input.legacy || input.remoteCount > 0) return [];
-  return input.local.filter((i) => !i.removed);
 }

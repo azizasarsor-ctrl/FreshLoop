@@ -34,6 +34,7 @@ Order note: the deployments were made after step 9, from the code in `main`.
 - The built-in `/security-review` ran on 2026-12-29 but had an empty diff to review, so the code in `main` was read directly (see `TEST-RESULTS.md`). A full automated run over the whole code base has not been done.
 - **Deferred and untested:** the native iOS app on a physical device, and VoiceOver or TalkBack. They are documented as untested in `TEST-RESULTS.md` and `SECURITY.md`.
 - The backup branch `backup-production-pre-002` is kept (owner's decision, 2026-12-27).
+- **Redeploy the frontend after `fix/no-automatic-device-upload` is merged** (owner's approval needed): the live build (`4b964ec`) still uploads items saved by an older build into a new account. The two items in the new account (eggs and milk) are that account's own data and were not touched.
 
 ## Rollback
 - Database: restore the snapshot from step 1.

@@ -1,11 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import type { Item } from '@/domain/types';
-
-import { createSessionGuard, pickItemsToMigrate } from '../session';
-
-const item = (over: Partial<Item> = {}): Item =>
-  ({ id: 'i1', name: 'Milk', quantity: 1, dateType: 'best_before', dateSource: 'user', addedAt: '2026-12-26', ...over }) as Item;
+import { createSessionGuard } from '../session';
 
 describe('createSessionGuard', () => {
   it('treats a request as current until the session changes', () => {
@@ -41,25 +36,5 @@ describe('createSessionGuard', () => {
     await refresh;
 
     expect(items).toEqual([]);
-  });
-});
-
-describe('pickItemsToMigrate', () => {
-  const local = [item({ id: 'a', name: 'Milk' }), item({ id: 'b', name: 'Eggs', removed: 'consumed' })];
-
-  it('uploads the items still in the inventory from a pre-backend device into an empty account', () => {
-    expect(pickItemsToMigrate({ legacy: true, remoteCount: 0, local }).map((i) => i.id)).toEqual(['a']);
-  });
-
-  it('never uploads when the data did not come from before the backend existed', () => {
-    expect(pickItemsToMigrate({ legacy: false, remoteCount: 0, local })).toEqual([]);
-  });
-
-  it('never uploads into an account that already has items', () => {
-    expect(pickItemsToMigrate({ legacy: true, remoteCount: 3, local })).toEqual([]);
-  });
-
-  it('uploads nothing when there is nothing to upload', () => {
-    expect(pickItemsToMigrate({ legacy: true, remoteCount: 0, local: [] })).toEqual([]);
   });
 });
