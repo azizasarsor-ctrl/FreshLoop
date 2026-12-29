@@ -29,6 +29,7 @@ Scope: the code on `main` and `dev` (backend API, app, database policies) and th
 | 6 | **The frontend sends no security headers.** The live frontend has no `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` or CSP. The API has `nosniff` and `no-store`. HSTS is on | Low. The app holds no cookie of its own, and the token is kept in memory only | Response headers of the live site |
 | 7 | **The shared email sender is for development.** `auth@mail.myneon.app` is rate-limited and suitable for development and testing, not for production | Low for the MVP. It only matters if email verification or password reset is turned on | Neon docs, "Auth production checklist" |
 | 8 | **The password policy is minimal.** A 1-character password is rejected (400), but the exact minimum length was not measured | Low | Probe on the Dev auth |
+| 9 | **Items saved in a browser by an older frontend build were uploaded into a new account** (found 2026-12-29). The upload rule from PR #8 mistook that saved state for pre-backend data | Low. Only the same browser's own earlier items, once; no cross-account read on the server; no real users | Production database: 1 user, 2 items added in one batch 3.4 s after sign-up. **Fixed on a branch, not deployed:** nothing saved on the device is uploaded any more (see `TEST-RESULTS.md`) |
 
 ## Minimum fixes proposed for the academic MVP
 
