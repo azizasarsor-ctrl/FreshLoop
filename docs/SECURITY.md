@@ -8,7 +8,7 @@ Scope: the code on `main` and `dev` (backend API, app, database policies) and th
 |---|---|---|
 | Regression | App typecheck, lint, 104 tests; backend typecheck and unit tests | all pass |
 | API end to end | Real sign-in on the Dev auth, then add, list, edit, invalid edit, discard, repeated removal, settings, against the Dev backend and the Dev database | 2 of 2 pass |
-| Dependencies | `npm audit` on production dependencies | backend: 0 vulnerabilities. App: 3 moderate (`expo`, `@expo/fingerprint`, `minimatch`), all in build tooling and not in the shipped bundle. The suggested fix is a downgrade to `expo@52`, so it is not applied |
+| Dependencies | `npm audit` on production dependencies | backend: 0 vulnerabilities. App: 3 moderate (`expo`, `@expo/fingerprint`, `minimatch`), all in build tooling and not in the shipped bundle. The suggested fix is a downgrade to `expo@52`, so it is not applied. A high finding in `node-forge` (build tooling, reached through `@expo/cli`) was fixed on 2026-12-29 by a lockfile-only update from 1.4.4 to 1.6.0 (PR #28). All dependencies, including test tooling: 15 findings (11 moderate, 4 high), the high ones in `jsdom` and `parse5` through jest, none shipped |
 | Secrets in history | Scan of every added line in every branch for connection strings, `npg_` passwords, JWTs, private keys, GitHub and API keys | 0 matches; no `.env` file is tracked |
 | Code patterns | `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`, `console.log`, browser storage, plain `http://` in `app/src` | none, except the documented `http://localhost:8081` default for the auth origin |
 | Backend | Token verification (EdDSA only, issuer and audience pinned, UUID subject), bound SQL parameters, strict zod schemas, CORS allow-list, generic error bodies, row-level security on all 11 tables, restricted `freshloop_app` role | no finding |
@@ -44,9 +44,13 @@ Fixes 1, 2 and 4 are done (see each row); fix 3 is a decision. Anything that cha
 
 Not proposed: an auth rate limit at our end (the auth service is hosted by Neon and the app calls it directly, so a Vercel rule cannot sit in front of it), and a CSP.
 
-## Not tested, stated plainly
+## Not tested (pending), stated plainly
 
-- **Native iOS and Android app** (Expo Go or a development build) on a physical device.
-- **VoiceOver and TalkBack** screen-reader checks.
-- **Editing and deleting an item through the UI**, and signing out then signing up as a second person on one device, **on the live site**. They were tried by hand on 2026-12-29 on `localhost` against `schema-test` and passed (see `TEST-RESULTS.md`). On 2026-12-29 the owner also edited and discarded items and switched between two accounts on the live site, and the database matches (same file). That both accounts were used on one device is the owner's report and was not verified, and signing **up** as a second person on the live site was not tried.
+Recorded on 2026-12-29 as pending; the full list with reasons is "Pending tests (not performed) and known limits" in `TEST-RESULTS.md`.
+
+- **VoiceOver and TalkBack** screen-reader checks, and a short iPhone Safari pass on the live site.
+- **Signing up as a second person on the live site** after signing out. Editing, discarding and switching between two accounts on the live site were tried by the owner and the database matches; that both accounts were used on one device is the owner's report and was not verified.
+- **Native iOS and Android app** (Expo Go or a development build) on a physical device. Left untested by the owner's decision.
+- **The integration test and the Production end-to-end test, re-run** (they need credentials; the backend has not changed since they last passed).
 - **A full automated `/security-review` of the whole code base.** The command ran on 2026-12-29 but had an empty diff to review; the code in `main` was read directly instead (see `TEST-RESULTS.md`).
+- **The owner's confirmation** that eggs and milk in the first new account were the items of the 2026-12-27 test (finding 9 stays an inference until then).
